@@ -25,6 +25,8 @@ export const GRACE_MS = 15 * 60_000;        // after the hard limit, the panel t
 export const REPORT_WITHIN_MS = 20 * 60_000; // a server that has not written to S3 by then is terminated
 export const ORPHAN_AFTER_MS = 60 * 60_000;
 export const MAX_RUNS = 100;
+export const SHOW_REGIONS = 5; // regions priced in full on each request, at least
+const byPrice = (a, b) => a.q.maxMicro - b.q.maxMicro || a.region.localeCompare(b.region);
 const ACTIVE = new Set(["launching", "starting", "running", "ending", "stopping"]);
 const FINAL_PHASES = new Set(["done", "failed", "timeout", "stopped"]);
 const QUOTA = { "on-demand": "L-1216C47A", spot: "L-34B43A08" }; // vCPU quotas for standard instance families
@@ -96,6 +98,7 @@ export class Deck {
     this.env = env;
     this.ctx = { fetch: fetchFn, now };
     this.creds = new Map();
+    this.inflight = new Map();
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
     // round in the middle of a launch can never act on an outdated copy of the state.
@@ -214,19 +217,27 @@ export class Deck {
   async cachedPrice(s, key, maxAgeMs, load) {
     const hit = s.cache.prices?.[key];
     if (hit && this.ctx.now().getTime() - Date.parse(hit.at) < maxAgeMs) return hit;
-    const v = await load();
+    // Regions are priced in parallel: the same list is fetched once, not once per region.
+    if (!this.inflight.has(key)) this.inflight.set(key, Promise.resolve().then(load).finally(() => this.inflight.delete(key)));
+    const v = await this.inflight.get(key);
     if (v) (s.cache.prices ||= {})[key] = v;
     return v;
   }
 
-  /** The maximum price of a run in one region, or what AWS did not price there. */
-  async regionQuote(s, run, region, c) {
+  /**
+   * The maximum price of a run in one region, or what AWS did not price there.
+   * With `lowerBound`, the public IPv4 price is left out (counted as 0): a cheap first pass over every
+   * region, because that one price needs its own large Price List call per region.
+   */
+  async regionQuote(s, run, region, c, { lowerBound = false } = {}) {
     const od = run.market === "spot" ? null : await this.cachedPrice(s, `od:${run.type}`, 3600_000, () => prices.onDemandByRegion(this.ctx, c, run.type));
     const compute = run.market === "spot"
       ? await prices.spotHourly(this.ctx, c, region, run.type).catch(() => null)
       : od?.byRegion?.[region] || null;
     const disk = (await this.cachedPrice(s, "gp3", 24 * 3600_000, () => prices.diskByRegion(this.ctx, c)))?.byRegion?.[region] || null;
-    const ipv4 = await this.cachedPrice(s, `ipv4:${region}`, 24 * 3600_000, () => prices.publicIpv4Hourly(this.ctx, c, region));
+    const ipv4 = lowerBound
+      ? { usdPerHour: "0", at: this.ctx.now().toISOString() }
+      : await this.cachedPrice(s, `ipv4:${region}`, 24 * 3600_000, () => prices.publicIpv4Hourly(this.ctx, c, region));
     const missing = [!compute && `${run.type} (${run.market})`, !disk && "disk", !ipv4 && "public IPv4"].filter(Boolean);
     if (missing.length) return { region, missing };
     return { region, compute, q: quote({ type: run.type, market: run.market, hours: run.hours, diskGiB: run.diskGiB, prices: { compute, disk, ipv4 } }) };
@@ -264,31 +275,71 @@ export class Deck {
   }
 
   /**
-   * Prices the run in every allowed region and picks the cheapest one that has room in its vCPU quota.
-   * With `region`, the person chose a region themselves: only that one is used.
+   * Prices the run in the allowed regions and picks the cheapest one that has room in its vCPU quota.
+   *
+   * Two passes keep this light with many regions and still exact: every region gets a lower bound first
+   * (everything but the IPv4 price, from two Price List calls in total). Then regions are priced in full,
+   * cheapest bound first, until the pick is provably the cheapest: no region left over has a lower bound
+   * below it. At least SHOW_REGIONS regions are priced in full, so the person sees real alternatives.
+   * With `region`, the person chose a region themselves: that one is used.
    */
   async fillQuote(s, run, { region } = {}) {
     if (region && !s.config.regions.includes(region)) throw new DeckError(400, `${region} is not one of the regions allowed in your stack.`);
     const c = await this.credsFor(s.config, "control");
-    const all = await Promise.all(s.config.regions.map((r) => this.regionQuote(s, run, r, c)));
-    const priced = all.filter((o) => o.q).sort((a, b) => a.q.maxMicro - b.q.maxMicro || a.region.localeCompare(b.region));
-    if (!priced.length) throw new DeckError(409, `AWS returned no price in any allowed region (${all.map((o) => `${o.region}: ${o.missing.join(", ")}`).join("; ")}). Without a price there is no start.`);
-    const order = region ? priced.filter((o) => o.region === region) : priced;
-    if (!order.length) throw new DeckError(409, `AWS returned no price for ${run.type} (${run.market}) in ${region}. Pick another region.`);
-    let pick = null;
+    const bounds = await Promise.all(s.config.regions.map((r) => this.regionQuote(s, run, r, c, { lowerBound: true })));
+    const queue = bounds.filter((o) => o.q).sort(byPrice);
+    const unpriced = bounds.filter((o) => !o.q);
+    if (!queue.length) throw new DeckError(409, `AWS returned no price in any allowed region (${unpriced.map((o) => `${o.region}: ${o.missing.join(", ")}`).join("; ")}). Without a price there is no start.`);
+    const total = queue.length;
+    const full = [];
     let lastError = null;
-    for (const o of order) {
-      try { run.capacity = await this.checkCapacity(s, run, o.region); pick = o; break; }
-      catch (e) { if (!(e instanceof DeckError)) throw e; o.blocked = e.message; lastError = e; }
+    const priceNext = async (o) => {
+      const f = await this.regionQuote(s, run, o.region, c);
+      if (f.q) { full.push(f); full.sort(byPrice); } else unpriced.push(f);
+      return f;
+    };
+    const firstFree = async () => {
+      for (const o of full) {
+        if (o.blocked) continue;
+        if (!o.capacity) {
+          try { o.capacity = await this.checkCapacity(s, run, o.region); }
+          catch (e) { if (!(e instanceof DeckError)) throw e; o.blocked = e.message; lastError = e; continue; }
+        }
+        return o;
+      }
+      return null;
+    };
+    let pick = null;
+    for (;;) {
+      pick = region ? null : await firstFree();
+      const next = queue[0];
+      const proven = pick && (!next || pick.q.maxMicro <= next.q.maxMicro);
+      if (proven && full.length >= Math.min(SHOW_REGIONS, total)) break;
+      if (!next) break;
+      await priceNext(queue.shift());
     }
-    if (!pick) throw lastError;
+    if (region) {
+      let mine = full.find((o) => o.region === region);
+      if (!mine) {
+        const i = queue.findIndex((o) => o.region === region);
+        if (i >= 0) mine = await priceNext(queue.splice(i, 1)[0]);
+      }
+      if (!mine?.q) throw new DeckError(409, `AWS returned no price for ${run.type} (${run.market}) in ${region}. Pick another region.`);
+      mine.capacity = await this.checkCapacity(s, run, region);
+      pick = mine;
+    }
+    if (!pick) throw lastError || new DeckError(409, `AWS returned no price in any allowed region (${unpriced.map((o) => `${o.region}: ${o.missing.join(", ")}`).join("; ")}). Without a price there is no start.`);
     run.region = pick.region;
     run.pinnedRegion = region || null;
+    run.capacity = pick.capacity;
     run.quote = pick.q;
     run.maxCents = pick.q.maxCents;
     run.spotMaxUsdPerHour = run.market === "spot" ? pick.compute.usdPerHour : "";
-    run.options = priced.map((o) => ({ region: o.region, maxCents: o.q.maxCents, asOf: o.q.asOf, ...(o.blocked && { blocked: o.blocked }) }));
-    run.unpriced = all.filter((o) => !o.q).map((o) => o.region);
+    run.options = full.map((o) => ({ region: o.region, maxCents: o.q.maxCents, asOf: o.q.asOf, ...(o.blocked && { blocked: o.blocked }) }));
+    // Regions that were not priced in full: their lower bound is already above the pick.
+    run.dearer = queue.map((o) => ({ region: o.region, fromCents: o.q.maxCents }));
+    run.regionCount = total;
+    run.unpriced = unpriced.map((o) => o.region);
     run.quotedAt = this.ctx.now().toISOString();
     run.terms = approvalTerms(run);
   }

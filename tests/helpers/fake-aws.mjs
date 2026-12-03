@@ -229,7 +229,7 @@ export class FakeAws {
     if (!this.allowed(session, "pricing:GetProducts")) return jsonRes({ __type: "AccessDeniedException" }, 400);
     const f = Object.fromEntries(req.Filters.map((x) => [x.Field, x.Value]));
     const product = (unit, usd, attributes = {}) => JSON.stringify({ product: { attributes }, terms: { OnDemand: { a: { priceDimensions: { b: { unit, pricePerUnit: { USD: usd } } } } } } });
-    const regions = f.regionCode ? [f.regionCode] : REGIONS;
+    const regions = f.regionCode ? [f.regionCode] : (this.extraRegions || REGIONS);
     if (req.ServiceCode === "AmazonEC2" && f.instanceType)
       return jsonRes({ PriceList: regions.map((r) => [r, this.odFor(r, f.instanceType)]).filter(([, v]) => v).map(([r, v]) => product("Hrs", v, { regionCode: r })) });
     if (req.ServiceCode === "AmazonEC2" && f.volumeApiName === "gp3") return jsonRes({ PriceList: this.gp3 ? regions.map((r) => product("GB-Mo", this.gp3, { regionCode: r })) : [] });

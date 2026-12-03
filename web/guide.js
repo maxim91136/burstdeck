@@ -40,7 +40,7 @@ export const GUIDE = {
     {
       h: "Regionen: wo es am günstigsten ist",
       p: [
-        "Derselbe Server kostet je nach Region unterschiedlich viel. Bei jeder Anfrage vergleicht das Pult alle Regionen, die du bei der Einrichtung erlaubt hast, und wählt die günstigste vor, in der dein Kontingent noch reicht. Die anderen siehst du mit ihrem Preis und kannst mit einem Tipp wechseln.",
+        "Derselbe Server kostet je nach Region unterschiedlich viel. Bei jeder Anfrage vergleicht das Pult alle Regionen, die du bei der Einrichtung erlaubt hast (ab Werk die 17, die jedes AWS-Konto hat), und wählt die günstigste vor, in der dein Kontingent noch reicht. Die günstigsten siehst du mit ihrem genauen Preis und kannst mit einem Tipp wechseln. Bei den übrigen zeigt das Pult, ab welchem Betrag sie liegen: Sie sind nachweislich teurer.",
         "Deine Ergebnisse landen immer im Speicher deiner Heimatregion, egal wo gerechnet wurde. Der Weg dorthin kostet je nach Region ein paar Cent pro GB und ist im Höchstpreis nicht enthalten.",
         "Wenn deine Daten die EU nicht verlassen sollen, erlaubst du bei der Einrichtung nur EU-Regionen. Dann kann die Start-Rolle gar nicht woanders starten. Das prüft AWS selbst, nicht nur das Pult.",
       ],
@@ -120,7 +120,7 @@ export const GUIDE = {
     {
       h: "Regions: where it is cheapest",
       p: [
-        "The same server costs different amounts in different regions. For each request the panel compares every region you allowed during setup and preselects the cheapest one where your quota still has room. You see the others with their price and can switch with one tap.",
+        "The same server costs different amounts in different regions. For each request the panel compares every region you allowed during setup (by default the 17 every AWS account has) and preselects the cheapest one where your quota still has room. You see the cheapest ones with their exact price and can switch with one tap. For the rest the panel shows the amount they start from: they are provably dearer.",
         "Your results always go to the bucket in your home region, wherever the job ran. Getting them there costs a few cents per GB depending on the region, and is not part of the maximum price.",
         "If your data must stay in the EU, allow only EU regions during setup. Then the start role cannot start anywhere else. AWS itself enforces that, not just the panel.",
       ],

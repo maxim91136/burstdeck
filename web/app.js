@@ -209,15 +209,18 @@ function regionPick(r) {
   const priced = opts.filter((o) => !o.blocked);
   const dearest = priced.length ? Math.max(...priced.map((o) => o.maxCents)) : r.maxCents;
   const saves = dearest - r.maxCents;
-  const head = r.pinnedRegion ? T.regionChosen(place(r.region)) : opts.length > 1 ? T.regionCheapest(place(r.region), opts.length) : place(r.region);
+  const count = r.regionCount || opts.length;
+  const head = r.pinnedRegion ? T.regionChosen(place(r.region)) : count > 1 ? T.regionCheapest(place(r.region), count) : place(r.region);
+  const dearer = r.dearer || [];
   const others = opts.filter((o) => o.region !== r.region);
   const row = (o) => `<li><span class="rp-name">${esc(place(o.region))} <span class="rp-code">${esc(o.region)}</span></span>
       <span class="rp-price">${o.blocked ? `<span class="rp-blocked" title="${esc(o.blocked)}">${T.quotaFull}</span>` : money(o.maxCents)}</span>
       ${o.blocked ? "" : `<button class="key" data-act="region" data-id="${r.id}" data-region="${esc(o.region)}" aria-label="${esc(T.useRegionLabel(place(o.region), money(o.maxCents)))}">${T.useRegion}</button>`}</li>`;
   return `<div class="regionpick">
     <p class="rp-head"><span class="rp-pin" aria-hidden="true"></span><span>${esc(head)}</span>${saves > 0 ? `<span class="rp-save">${esc(T.savesUpTo(money(saves)))}</span>` : ""}</p>
-    ${others.length || (r.unpriced || []).length ? `<details class="rp-more"><summary>${T.otherRegions(others.length)}</summary>
+    ${others.length || dearer.length || (r.unpriced || []).length ? `<details class="rp-more"><summary>${T.otherRegions(others.length + dearer.length)}</summary>
       <ul>${others.map(row).join("")}</ul>
+      ${dearer.length ? `<p class="rp-note">${esc(T.dearerIn(dearer.length, dearer.map((d) => place(d.region)).join(", "), money(Math.min(...dearer.map((d) => d.fromCents)))))}</p>` : ""}
       ${(r.unpriced || []).length ? `<p class="rp-note">${esc(T.noPriceIn(r.unpriced.map(place).join(", ")))}</p>` : ""}
     </details>` : ""}
   </div>`;

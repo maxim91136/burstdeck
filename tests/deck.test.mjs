@@ -302,3 +302,20 @@ test("regions: no default network in a region means no start there, with a clear
   assert.match(r.error, /no default network \(VPC\) in us-east-1/);
   assert.equal(aws.instances.size, 0);
 });
+
+test("regions: with many regions only the cheapest are priced in full, and the pick is provably cheapest", async () => {
+  const { deck, aws } = await setup();
+  const many = ["eu-north-1", "eu-central-1", "us-east-1", "us-east-2", "us-west-2", "eu-west-1", "eu-west-2", "ap-south-1"];
+  await deck.connect(CONNECTION.replace(/regions=[^;]+/, `regions=${many.join(",")}`));
+  aws.extraRegions = many;
+  aws.odByRegion["ap-south-1"] = { "c7a.large": "0.0900" };
+  const ipv4Before = aws.calls.filter((x) => x === "pricing:GetProducts").length;
+  const run = await deck.request("hello");
+  assert.equal(run.region, "ap-south-1", "the cheapest region wins, wherever it is");
+  assert.equal(run.regionCount, many.length);
+  assert.equal(run.options.length, 5, "five regions priced in full");
+  assert.equal(run.dearer.length, many.length - 5);
+  assert.ok(run.dearer.every((d) => d.fromCents >= run.maxCents), "every region left out is at least as expensive");
+  const pricingCalls = aws.calls.filter((x) => x === "pricing:GetProducts").length - ipv4Before;
+  assert.ok(pricingCalls <= 2 + 5, `few Price List calls (${pricingCalls})`);
+});
