@@ -133,16 +133,21 @@ function render() {
 
   if (!s.configured) { main.innerHTML = setup() + how(false); wire(); return; }
 
+  // Two calm columns on wide screens: what you do on the left, what you look up on the right.
+  // On a phone they simply stack in this order.
   main.innerHTML = [
     strip(s),
+    '<div class="col col-work">',
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
       title: T.running, lamp: live.length ? "amber" : "", count: live.length ? T.servers(live.length) : T.none,
       body: live.length ? live.map(running).join("") : `<p class="quiet-empty well">${T.noneRunning}</p>`, cls: "m-run", defaultOpen: true,
     }),
     module("recipes", { title: T.recipes, count: T.recipeCount(s.recipes.length), body: recipes(s), cls: "m-recipes" }),
+    '</div><div class="col col-info">',
     module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board" }),
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past" }),
+    "</div>",
     how(false),
   ].join("");
   wire();
@@ -295,7 +300,7 @@ function recipeForm() {
   const key = "form";
   const checked = d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
-    <summary><span class="rf-plus" aria-hidden="true">+</span>${T.newRecipe}</summary>
+    <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${T.newRecipe}</summary>
     <form id="recipe-form" novalidate>
       <div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
         <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
