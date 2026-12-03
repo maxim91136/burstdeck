@@ -264,6 +264,15 @@ const CORE_CHOICES = [2, 8, 32, 64, 192];
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 let draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
 
+// Ready-made recipes from the public examples repository: one tap fills the whole form.
+const EXAMPLES_REPO = "https://github.com/maxim91136/burstdeck-examples";
+const PIP = "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt";
+const TEMPLATES = [
+  { key: "pi", workdir: "pi", run: "python3 run.py", setup: "", cores: 8, hours: 1 },
+  { key: "primes", workdir: "primes", run: "python3 run.py", setup: "", cores: 32, hours: 1 },
+  { key: "matrix", workdir: "matrix", run: "python3 run.py", setup: PIP, cores: 8, hours: 1 },
+];
+
 /** The smallest catalog server of the chosen kind with at least the chosen number of cores. */
 function pickType(cores, mem) {
   const fam = FAMILIES.find(([, m]) => m === mem)[0];
@@ -288,6 +297,9 @@ function recipeForm() {
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary><span class="rf-plus" aria-hidden="true">+</span>${T.newRecipe}</summary>
     <form id="recipe-form" novalidate>
+      <div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
+        <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
+        <span class="rf-hint">${T.templatesHint}</span></div>
       <label class="rf-field"><span class="rf-label">${T.repoLabel}</span>
         <span class="rf-row"><input id="rf-repo" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/…" value="${esc(d.repo || "")}">
         <button type="button" class="key light" data-act="inspect">${T.checkRepo}</button></span>
@@ -513,6 +525,16 @@ main.addEventListener("click", async (e) => {
       case "spend": await api("spend", {}); break;
       case "copy": await navigator.clipboard.writeText(b.dataset.text); toast(T.copied); b.disabled = false; return;
       case "connect": await api("connect", { connection: $("#connection").value }); toast(T.connected); break;
+      case "template": {
+        const x = TEMPLATES.find((t) => t.key === b.dataset.key);
+        const r = await api("inspect", { repo: EXAMPLES_REPO });
+        draft = { ...draft, template: x.key, repo: r.repo, commit: r.commit, branch: r.branch, name: T.templates[x.key], run: x.run, setup: x.setup,
+          workdir: x.workdir, progressFile: "progress.txt", cores: x.cores, hours: x.hours, outputs: "all" };
+        open.set("form", true); render();
+        toast(T.templateReady);
+        main.querySelector(".rf-save")?.focus();
+        return;
+      }
       case "inspect": {
         readDraft();
         const r = await api("inspect", { repo: draft.repo });
