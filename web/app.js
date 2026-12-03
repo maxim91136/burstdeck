@@ -17,7 +17,7 @@ let lang = pickLang();
 const SKINS = ["labor", "studio", "nacht"];
 function pickSkin() {
   try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
-  return matchMedia("(prefers-color-scheme: light)").matches ? "studio" : "labor";
+  return "labor"; // dark is the default; Studio and the others are a choice on the console
 }
 let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
