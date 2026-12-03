@@ -63,7 +63,7 @@ async function jsonCall(ctx, creds, { service, host, region, target, payload, si
 const EC2_VERSION = "2016-11-15";
 export const ec2 = (ctx, creds, region, params) => query(ctx, creds, { service: "ec2", host: `ec2.${region}.amazonaws.com`, region, params: { Version: EC2_VERSION, ...params } });
 
-/** Burstdeck's servers in this region (any state except terminated long ago). */
+/** Burstdeck's servers in this region (any state except terminated long ago). Each carries its region. */
 export async function describeBurstdeckInstances(ctx, creds, region) {
   const doc = await ec2(ctx, creds, region, { Action: "DescribeInstances", "Filter.1.Name": "tag:burstdeck:managed", "Filter.1.Value.1": "true" });
   const out = [];
@@ -77,6 +77,7 @@ export async function describeBurstdeckInstances(ctx, creds, region) {
         launchTime: text(inst, "launchTime"),
         stateReason: text(inst, "stateReason", "message"),
         runId: tags["burstdeck:run"] || null,
+        region,
       });
     }
   }
@@ -84,12 +85,12 @@ export async function describeBurstdeckInstances(ctx, creds, region) {
 }
 
 /** Builds the RunInstances parameters. The same parameters are sent first as a dry run. */
-export function runInstancesParams({ run, imageId, userData, config, dryRun }) {
+export function runInstancesParams({ run, imageId, userData, profile, securityGroup, dryRun }) {
   const p = {
     Action: "RunInstances", ImageId: imageId, InstanceType: run.type, MinCount: 1, MaxCount: 1,
     UserData: btoa(String.fromCharCode(...new TextEncoder().encode(userData))),
-    "IamInstanceProfile.Arn": config.profile,
-    "SecurityGroupId.1": config.securityGroup,
+    "IamInstanceProfile.Arn": profile,
+    "SecurityGroupId.1": securityGroup,
     InstanceInitiatedShutdownBehavior: "terminate",
     "MetadataOptions.HttpTokens": "required",
     "MetadataOptions.HttpEndpoint": "enabled",
@@ -224,7 +225,32 @@ export async function roleExists(ctx, creds, roleName) {
   }
 }
 
-export async function hasDefaultVpc(ctx, creds, region) {
+export async function defaultVpc(ctx, creds, region) {
   const doc = await ec2(ctx, creds, region, { Action: "DescribeVpcs", "Filter.1.Name": "isDefault", "Filter.1.Value.1": "true" });
-  return items(find(doc, "vpcSet")).length > 0;
+  const first = items(find(doc, "vpcSet"))[0];
+  return first ? text(first, "vpcId") : null;
+}
+export const hasDefaultVpc = async (ctx, creds, region) => Boolean(await defaultVpc(ctx, creds, region));
+
+/** The closed Burstdeck security group of this stack in this VPC, or null. */
+export async function findClosedGroup(ctx, creds, region, { vpcId, name }) {
+  const doc = await ec2(ctx, creds, region, {
+    Action: "DescribeSecurityGroups",
+    "Filter.1.Name": "vpc-id", "Filter.1.Value.1": vpcId,
+    "Filter.2.Name": "tag:burstdeck:sg", "Filter.2.Value.1": name,
+  });
+  const first = items(find(doc, "securityGroupInfo"))[0];
+  return first ? text(first, "groupId") : null;
+}
+
+/** Creates the closed group: a new group has no inbound rule, and the panel has no right to add one. */
+export async function createClosedGroup(ctx, creds, region, { vpcId, name }) {
+  const doc = await ec2(ctx, creds, region, {
+    Action: "CreateSecurityGroup", GroupName: name, VpcId: vpcId,
+    GroupDescription: "Burstdeck servers: nothing inbound. Created by the Burstdeck panel.",
+    "TagSpecification.1.ResourceType": "security-group",
+    "TagSpecification.1.Tag.1.Key": "burstdeck:managed", "TagSpecification.1.Tag.1.Value": "true",
+    "TagSpecification.1.Tag.2.Key": "burstdeck:sg", "TagSpecification.1.Tag.2.Value": name,
+  });
+  return text(doc, "groupId");
 }

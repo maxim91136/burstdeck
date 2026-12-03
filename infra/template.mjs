@@ -3,25 +3,29 @@
 //
 // What it creates, and nothing else:
 //   - the panel as an OpenID Connect identity provider (no access keys anywhere)
-//   - "start" role: may launch only catalog types, only the exact type and run the panel approved
-//     (both arrive as session tags inside the signed token), only tagged, only with IMDSv2, only Ubuntu
-//   - "control" role: read prices, quotas, costs and results; terminate only Burstdeck servers
+//   - "start" role: may launch only catalog types, only the exact type, run and region the panel approved
+//     (they arrive as session tags inside the signed token), only in the regions chosen here, only tagged,
+//     only with IMDSv2, only Ubuntu, only behind a Burstdeck security group
+//   - "control" role: read prices, quotas, costs and results; terminate only Burstdeck servers; create the
+//     closed Burstdeck security group (no inbound rules, it cannot add any) once per allowed region
 //   - "server" role: write results to its own bucket, nothing else
-//   - a security group with no inbound rules (no SSH, nothing listens)
 //   - a private, encrypted results bucket that expires old runs
 //   - a monthly budget that blocks new starts at 100 % (running servers stop at their own limit)
 //   - optionally the Spot service-linked role
 import { TYPE_NAMES, LIMITS } from "../src/shared/catalog.js";
 
 export const CANONICAL_OWNERS = ["099720109477", "amazon"]; // see Pitfall 2 in docs: Canonical images report "amazon"
-import { AUDIENCE, SUB, TAG } from "./constants.js";
-export { AUDIENCE, SUB, TAG };
+import { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS } from "./constants.js";
+export { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS };
 export const UBUNTU_PARAMS = ["amd64", "arm64"].map((a) => `/aws/service/canonical/ubuntu/server/24.04/stable/current/${a}/hvm/ebs-gp3/ami-id`);
 
 const arn = (service, resource, { region = true, account = true } = {}) => ({
-  "Fn::Sub": `arn:\${AWS::Partition}:${service}:${region ? "${AWS::Region}" : ""}:${account ? "${AWS::AccountId}" : ""}:${resource}`,
+  "Fn::Sub": `arn:\${AWS::Partition}:${service}:${region === "any" ? "*" : region ? "${AWS::Region}" : ""}:${account ? "${AWS::AccountId}" : ""}:${resource}`,
 });
-const ec2 = (r) => arn("ec2", r);
+// Servers may run in any of the allowed regions, so EC2 resources are matched in every region and the
+// region itself is pinned by conditions (aws:RequestedRegion).
+const ec2 = (r) => arn("ec2", r, { region: "any" });
+const ALLOWED_REGIONS = { Ref: "Regions" };
 
 /** The permission policy of the start role. Exported for the policy tests. */
 export function startPolicy() {
@@ -36,11 +40,19 @@ export function startPolicy() {
         Condition: {
           StringEquals: {
             "ec2:InstanceType": "${aws:PrincipalTag/type}",
+            "aws:RequestedRegion": "${aws:PrincipalTag/region}",
             [`aws:RequestTag/${TAG.run}`]: "${aws:PrincipalTag/run}",
             [`aws:RequestTag/${TAG.managed}`]: "true",
             "ec2:MetadataHttpTokens": "required",
           },
         },
+      },
+      {
+        Sid: "NeverOutsideTheAllowedRegions",
+        Effect: "Deny",
+        Action: "ec2:RunInstances",
+        Resource: "*",
+        Condition: { StringNotEquals: { "aws:RequestedRegion": ALLOWED_REGIONS } },
       },
       {
         Sid: "NeverATypeOutsideTheCatalog",
@@ -63,14 +75,21 @@ export function startPolicy() {
         Sid: "OnlyOfficialUbuntuImages",
         Effect: "Allow",
         Action: "ec2:RunInstances",
-        Resource: arn("ec2", "image/*", { account: false }),
+        Resource: arn("ec2", "image/*", { region: "any", account: false }),
         Condition: { StringEquals: { "ec2:Owner": CANONICAL_OWNERS } },
       },
       {
-        Sid: "NetworkOnlyTheClosedSecurityGroup",
+        Sid: "NetworkInTheDefaultVpc",
         Effect: "Allow",
         Action: "ec2:RunInstances",
-        Resource: [ec2("subnet/*"), ec2("network-interface/*"), { "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${ServerSecurityGroup.GroupId}" }],
+        Resource: [ec2("subnet/*"), ec2("network-interface/*")],
+      },
+      {
+        Sid: "OnlyBehindTheClosedBurstdeckSecurityGroup",
+        Effect: "Allow",
+        Action: "ec2:RunInstances",
+        Resource: ec2("security-group/*"),
+        Condition: { StringEquals: { [`ec2:ResourceTag/${TAG.sg}`]: { "Fn::Sub": "${AWS::StackName}-closed" } } },
       },
       {
         Sid: "SpotRequestOnlyForTheApprovedRun",
@@ -97,7 +116,7 @@ export function startPolicy() {
         Sid: "LookUpTheCurrentUbuntuImage",
         Effect: "Allow",
         Action: "ssm:GetParameter",
-        Resource: UBUNTU_PARAMS.map((p) => arn("ssm", `parameter${p}`, { account: false })),
+        Resource: UBUNTU_PARAMS.map((p) => arn("ssm", `parameter${p}`, { region: "any", account: false })),
       },
     ],
   };
@@ -118,10 +137,39 @@ export function controlPolicy() {
         Sid: "ReadServersPricesQuotasCosts",
         Effect: "Allow",
         Action: [
-          "ec2:DescribeInstances", "ec2:DescribeSpotPriceHistory", "ec2:DescribeVpcs", "ec2:DescribeInstanceTypeOfferings",
+          "ec2:DescribeInstances", "ec2:DescribeSpotPriceHistory", "ec2:DescribeVpcs", "ec2:DescribeInstanceTypeOfferings", "ec2:DescribeSecurityGroups",
           "pricing:GetProducts", "servicequotas:GetServiceQuota", "ce:GetCostAndUsage",
         ],
         Resource: "*",
+      },
+      {
+        // The only network change the panel can make: a security group without any inbound rule, in an
+        // allowed region, marked as Burstdeck's. It cannot add rules to it or to any other group.
+        Sid: "CreateTheClosedSecurityGroup",
+        Effect: "Allow",
+        Action: "ec2:CreateSecurityGroup",
+        Resource: ec2("security-group/*"),
+        Condition: {
+          StringEquals: {
+            "aws:RequestedRegion": ALLOWED_REGIONS,
+            [`aws:RequestTag/${TAG.sg}`]: { "Fn::Sub": "${AWS::StackName}-closed" },
+            [`aws:RequestTag/${TAG.managed}`]: "true",
+          },
+        },
+      },
+      {
+        Sid: "CreateTheClosedSecurityGroupInTheDefaultVpc",
+        Effect: "Allow",
+        Action: "ec2:CreateSecurityGroup",
+        Resource: ec2("vpc/*"),
+        Condition: { StringEquals: { "aws:RequestedRegion": ALLOWED_REGIONS } },
+      },
+      {
+        Sid: "TagTheSecurityGroupOnlyWhileCreatingIt",
+        Effect: "Allow",
+        Action: "ec2:CreateTags",
+        Resource: ec2("security-group/*"),
+        Condition: { StringEquals: { "ec2:CreateAction": "CreateSecurityGroup" } },
       },
       {
         Sid: "ReadResults",
@@ -142,10 +190,11 @@ export function controlPolicy() {
         Resource: arn("iam", "role/aws-service-role/spot.amazonaws.com/AWSServiceRoleForEC2Spot", { region: false }),
       },
       {
-        Sid: "SetupCheckSimulateTheStartRole",
+        Sid: "SetupCheckSimulateOwnRoles",
         Effect: "Allow",
         Action: "iam:SimulatePrincipalPolicy",
-        Resource: { "Fn::GetAtt": ["StartRole", "Arn"] },
+        // The control role's own ARN is written out: a role cannot refer to itself with GetAtt.
+        Resource: [{ "Fn::GetAtt": ["StartRole", "Arn"] }, arn("iam", "role/${AWS::StackName}-control", { region: false })],
       },
       {
         Sid: "SetupCheckBudget",
@@ -177,7 +226,7 @@ function trustDocument(sub, tags) {
         Action: tags ? ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"] : ["sts:AssumeRoleWithWebIdentity"],
         Condition: {
           StringEquals: { "__HOST__:aud": AUDIENCE, "__HOST__:sub": sub },
-          ...(tags ? { "ForAllValues:StringEquals": { "aws:TagKeys": ["run", "type"] } } : {}),
+          ...(tags ? { "ForAllValues:StringEquals": { "aws:TagKeys": [...START_TAGS] } } : {}),
         },
       },
     ],
@@ -203,12 +252,14 @@ export function template() {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your panel" }, Parameters: ["PanelUrl"] },
+          { Label: { default: "Where servers may run" }, Parameters: ["Regions"] },
           { Label: { default: "Cost guard" }, Parameters: ["MonthlyBudgetUsd", "BudgetEmail"] },
           { Label: { default: "Options" }, Parameters: ["ResultsRetentionDays", "CreateSpotServiceRole"] },
         ],
         ParameterLabels: {
           PanelUrl: { default: "Panel address (https://…, exactly as shown in your panel's setup screen)" },
-          MonthlyBudgetUsd: { default: "Monthly budget in USD. At 100 % no new server can start." },
+          Regions: { default: "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region." },
+          MonthlyBudgetUsd: { default: "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start." },
           BudgetEmail: { default: "Email for budget alerts (50, 80, 100 %)" },
           ResultsRetentionDays: { default: "Delete results after this many days" },
           CreateSpotServiceRole: { default: "Create the Spot service role? Choose No if this account has used Spot before." },
@@ -217,7 +268,8 @@ export function template() {
     },
     Parameters: {
       PanelUrl: { Type: "String", AllowedPattern: "^https://[a-z0-9.-]+$", ConstraintDescription: "https:// followed by the host name, no path, no trailing slash" },
-      MonthlyBudgetUsd: { Type: "Number", Default: 50, MinValue: 1, MaxValue: 100000 },
+      Regions: { Type: "CommaDelimitedList", Default: DEFAULT_REGIONS.join(",") },
+      MonthlyBudgetUsd: { Type: "Number", Default: 20, MinValue: 1, MaxValue: 100000 },
       BudgetEmail: { Type: "String", AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", ConstraintDescription: "an email address" },
       ResultsRetentionDays: { Type: "Number", Default: 30, MinValue: 1, MaxValue: 3650 },
       CreateSpotServiceRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
@@ -227,10 +279,6 @@ export function template() {
       PanelIdentityProvider: {
         Type: "AWS::IAM::OIDCProvider",
         Properties: { Url: { Ref: "PanelUrl" }, ClientIdList: [AUDIENCE] },
-      },
-      ServerSecurityGroup: {
-        Type: "AWS::EC2::SecurityGroup",
-        Properties: { GroupDescription: "Burstdeck servers: nothing inbound", Tags: tags },
       },
       ResultsBucket: {
         Type: "AWS::S3::Bucket",
@@ -360,8 +408,11 @@ export function template() {
         Description: "Paste this whole line into your panel's setup screen.",
         Value: {
           "Fn::Sub": [
-            "region=${AWS::Region};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};securityGroup=${ServerSecurityGroup.GroupId};profile=${ProfileArn};budget=${AWS::StackName}-monthly",
-            { StartArn: { "Fn::GetAtt": ["StartRole", "Arn"] }, ControlArn: { "Fn::GetAtt": ["ControlRole", "Arn"] }, ProfileArn: { "Fn::GetAtt": ["ServerInstanceProfile", "Arn"] } },
+            "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
+            {
+              AllowedRegions: { "Fn::Join": [",", { Ref: "Regions" }] },
+              StartArn: { "Fn::GetAtt": ["StartRole", "Arn"] }, ControlArn: { "Fn::GetAtt": ["ControlRole", "Arn"] }, ProfileArn: { "Fn::GetAtt": ["ServerInstanceProfile", "Arn"] },
+            },
           ],
         },
       },

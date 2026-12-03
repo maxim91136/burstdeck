@@ -14,6 +14,14 @@
         },
         {
           "Label": {
+            "default": "Where servers may run"
+          },
+          "Parameters": [
+            "Regions"
+          ]
+        },
+        {
+          "Label": {
             "default": "Cost guard"
           },
           "Parameters": [
@@ -35,8 +43,11 @@
         "PanelUrl": {
           "default": "Panel address (https://…, exactly as shown in your panel's setup screen)"
         },
+        "Regions": {
+          "default": "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region."
+        },
         "MonthlyBudgetUsd": {
-          "default": "Monthly budget in USD. At 100 % no new server can start."
+          "default": "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start."
         },
         "BudgetEmail": {
           "default": "Email for budget alerts (50, 80, 100 %)"
@@ -56,9 +67,13 @@
       "AllowedPattern": "^https://[a-z0-9.-]+$",
       "ConstraintDescription": "https:// followed by the host name, no path, no trailing slash"
     },
+    "Regions": {
+      "Type": "CommaDelimitedList",
+      "Default": "eu-central-1,eu-west-1,eu-north-1,us-east-1,us-east-2,us-west-2"
+    },
     "MonthlyBudgetUsd": {
       "Type": "Number",
-      "Default": 50,
+      "Default": 20,
       "MinValue": 1,
       "MaxValue": 100000
     },
@@ -101,18 +116,6 @@
         },
         "ClientIdList": [
           "sts.amazonaws.com"
-        ]
-      }
-    },
-    "ServerSecurityGroup": {
-      "Type": "AWS::EC2::SecurityGroup",
-      "Properties": {
-        "GroupDescription": "Burstdeck servers: nothing inbound",
-        "Tags": [
-          {
-            "Key": "burstdeck:managed",
-            "Value": "true"
-          }
         ]
       }
     },
@@ -271,7 +274,7 @@
         "MaxSessionDuration": 3600,
         "AssumeRolePolicyDocument": {
           "Fn::Sub": [
-            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\",\"sts:TagSession\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:start\"},\"ForAllValues:StringEquals\":{\"aws:TagKeys\":[\"run\",\"type\"]}}}]}",
+            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\",\"sts:TagSession\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:start\"},\"ForAllValues:StringEquals\":{\"aws:TagKeys\":[\"run\",\"type\",\"region\"]}}}]}",
             {
               "PanelHost": {
                 "Fn::Select": [
@@ -300,14 +303,28 @@
                   "Effect": "Allow",
                   "Action": "ec2:RunInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
                   },
                   "Condition": {
                     "StringEquals": {
                       "ec2:InstanceType": "${aws:PrincipalTag/type}",
+                      "aws:RequestedRegion": "${aws:PrincipalTag/region}",
                       "aws:RequestTag/burstdeck:run": "${aws:PrincipalTag/run}",
                       "aws:RequestTag/burstdeck:managed": "true",
                       "ec2:MetadataHttpTokens": "required"
+                    }
+                  }
+                },
+                {
+                  "Sid": "NeverOutsideTheAllowedRegions",
+                  "Effect": "Deny",
+                  "Action": "ec2:RunInstances",
+                  "Resource": "*",
+                  "Condition": {
+                    "StringNotEquals": {
+                      "aws:RequestedRegion": {
+                        "Ref": "Regions"
+                      }
                     }
                   }
                 },
@@ -316,7 +333,7 @@
                   "Effect": "Deny",
                   "Action": "ec2:RunInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
                   },
                   "Condition": {
                     "StringNotEquals": {
@@ -358,7 +375,7 @@
                   "Effect": "Allow",
                   "Action": "ec2:RunInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
                   },
                   "Condition": {
                     "StringEquals": {
@@ -374,7 +391,7 @@
                   "Effect": "Allow",
                   "Action": "ec2:RunInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}::image/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*::image/*"
                   },
                   "Condition": {
                     "StringEquals": {
@@ -386,27 +403,39 @@
                   }
                 },
                 {
-                  "Sid": "NetworkOnlyTheClosedSecurityGroup",
+                  "Sid": "NetworkInTheDefaultVpc",
                   "Effect": "Allow",
                   "Action": "ec2:RunInstances",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
-                    },
-                    {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${ServerSecurityGroup.GroupId}"
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:network-interface/*"
                     }
                   ]
+                },
+                {
+                  "Sid": "OnlyBehindTheClosedBurstdeckSecurityGroup",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/burstdeck:sg": {
+                        "Fn::Sub": "${AWS::StackName}-closed"
+                      }
+                    }
+                  }
                 },
                 {
                   "Sid": "SpotRequestOnlyForTheApprovedRun",
                   "Effect": "Allow",
                   "Action": "ec2:RunInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:spot-instances-request/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:spot-instances-request/*"
                   },
                   "Condition": {
                     "StringEquals": {
@@ -420,13 +449,13 @@
                   "Action": "ec2:CreateTags",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:spot-instances-request/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:spot-instances-request/*"
                     }
                   ],
                   "Condition": {
@@ -457,10 +486,10 @@
                   "Action": "ssm:GetParameter",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:*::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:*::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
                     }
                   ]
                 }
@@ -514,7 +543,7 @@
                   "Effect": "Allow",
                   "Action": "ec2:TerminateInstances",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
                   },
                   "Condition": {
                     "StringEquals": {
@@ -530,11 +559,59 @@
                     "ec2:DescribeSpotPriceHistory",
                     "ec2:DescribeVpcs",
                     "ec2:DescribeInstanceTypeOfferings",
+                    "ec2:DescribeSecurityGroups",
                     "pricing:GetProducts",
                     "servicequotas:GetServiceQuota",
                     "ce:GetCostAndUsage"
                   ],
                   "Resource": "*"
+                },
+                {
+                  "Sid": "CreateTheClosedSecurityGroup",
+                  "Effect": "Allow",
+                  "Action": "ec2:CreateSecurityGroup",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestedRegion": {
+                        "Ref": "Regions"
+                      },
+                      "aws:RequestTag/burstdeck:sg": {
+                        "Fn::Sub": "${AWS::StackName}-closed"
+                      },
+                      "aws:RequestTag/burstdeck:managed": "true"
+                    }
+                  }
+                },
+                {
+                  "Sid": "CreateTheClosedSecurityGroupInTheDefaultVpc",
+                  "Effect": "Allow",
+                  "Action": "ec2:CreateSecurityGroup",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestedRegion": {
+                        "Ref": "Regions"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Sid": "TagTheSecurityGroupOnlyWhileCreatingIt",
+                  "Effect": "Allow",
+                  "Action": "ec2:CreateTags",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:CreateAction": "CreateSecurityGroup"
+                    }
+                  }
                 },
                 {
                   "Sid": "ReadResults",
@@ -564,15 +641,20 @@
                   }
                 },
                 {
-                  "Sid": "SetupCheckSimulateTheStartRole",
+                  "Sid": "SetupCheckSimulateOwnRoles",
                   "Effect": "Allow",
                   "Action": "iam:SimulatePrincipalPolicy",
-                  "Resource": {
-                    "Fn::GetAtt": [
-                      "StartRole",
-                      "Arn"
-                    ]
-                  }
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": [
+                        "StartRole",
+                        "Arn"
+                      ]
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${AWS::StackName}-control"
+                    }
+                  ]
                 },
                 {
                   "Sid": "SetupCheckBudget",
@@ -800,8 +882,16 @@
       "Description": "Paste this whole line into your panel's setup screen.",
       "Value": {
         "Fn::Sub": [
-          "region=${AWS::Region};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};securityGroup=${ServerSecurityGroup.GroupId};profile=${ProfileArn};budget=${AWS::StackName}-monthly",
+          "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
           {
+            "AllowedRegions": {
+              "Fn::Join": [
+                ",",
+                {
+                  "Ref": "Regions"
+                }
+              ]
+            },
             "StartArn": {
               "Fn::GetAtt": [
                 "StartRole",

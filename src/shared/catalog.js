@@ -87,6 +87,6 @@ export function rankPerCore(offers) {
 
 /** A stable fingerprint of what the person approves. Approval is only valid for exactly these values. */
 export function approvalTerms(run) {
-  const keys = ["recipeId", "repo", "commit", "type", "market", "hours", "diskGiB", "maxCents", "spotMaxUsdPerHour"];
+  const keys = ["recipeId", "repo", "commit", "type", "market", "region", "hours", "diskGiB", "maxCents", "spotMaxUsdPerHour"];
   return keys.map((k) => `${k}=${run[k] ?? ""}`).join("\n");
 }

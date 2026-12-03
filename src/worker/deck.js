@@ -30,14 +30,16 @@ const FINAL_PHASES = new Set(["done", "failed", "timeout", "stopped"]);
 const QUOTA = { "on-demand": "L-1216C47A", spot: "L-34B43A08" }; // vCPU quotas for standard instance families
 const QUOTA_URL = (region) => `https://${region}.console.aws.amazon.com/servicequotas/home/services/ec2/quotas`;
 
+const REGION_LIST = /^[a-z]{2}(-[a-z]+)+-\d(,[a-z]{2}(-[a-z]+)+-\d){0,24}$/;
 const CONNECTION = {
   region: REGION,
+  regions: REGION_LIST,
   start: /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@-]{1,64}$/,
   control: /^arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@-]{1,64}$/,
   bucket: BUCKET,
-  securityGroup: /^sg-[0-9a-f]{8,17}$/,
   profile: /^arn:aws[a-z-]*:iam::\d{12}:instance-profile\/[\w+=,.@-]{1,128}$/,
   budget: /^[\w.:-]{1,100}$/,
+  stack: /^[A-Za-z][A-Za-z0-9-]{0,127}$/,
 };
 
 export function parseConnection(line) {
@@ -49,7 +51,9 @@ export function parseConnection(line) {
   }
   const problems = Object.entries(CONNECTION).filter(([k, re]) => !re.test(out[k] || "")).map(([k]) => k);
   if (problems.length) throw new DeckError(400, `This does not look like the PanelConnection output of the Burstdeck stack (check: ${problems.join(", ")}).`);
-  return Object.fromEntries(Object.keys(CONNECTION).map((k) => [k, out[k]]));
+  const config = Object.fromEntries(Object.keys(CONNECTION).map((k) => [k, out[k]]));
+  config.regions = [...new Set(config.regions.split(","))];
+  return config;
 }
 
 const newId = () => {
@@ -159,6 +163,7 @@ export class Deck {
       now: now.toISOString(),
       configured: Boolean(s.config),
       region: s.config?.region || null,
+      regions: s.config?.regions || [],
       recipes: Object.values(s.recipes).sort((a, b) => a.name.localeCompare(b.name)),
       runs,
       spend: s.cache.spend || null,
@@ -183,7 +188,7 @@ export class Deck {
     s.config = config;
     this.creds.clear();
     await this.save(s);
-    return { ok: true, region: config.region };
+    return { ok: true, region: config.region, regions: config.regions };
   }
 
   async saveRecipe(input) {
@@ -214,28 +219,27 @@ export class Deck {
     return v;
   }
 
-  async buildQuote(s, recipe) {
-    const c = await this.credsFor(s.config, "control");
-    const region = s.config.region;
-    const compute = recipe.market === "spot"
-      ? await prices.spotHourly(this.ctx, c, region, recipe.type)
-      : await this.cachedPrice(s, `od:${region}:${recipe.type}`, 3600_000, () => prices.onDemandHourly(this.ctx, c, region, recipe.type));
-    const disk = await this.cachedPrice(s, `gp3:${region}`, 24 * 3600_000, () => prices.diskPerGiBMonth(this.ctx, c, region));
+  /** The maximum price of a run in one region, or what AWS did not price there. */
+  async regionQuote(s, run, region, c) {
+    const od = run.market === "spot" ? null : await this.cachedPrice(s, `od:${run.type}`, 3600_000, () => prices.onDemandByRegion(this.ctx, c, run.type));
+    const compute = run.market === "spot"
+      ? await prices.spotHourly(this.ctx, c, region, run.type).catch(() => null)
+      : od?.byRegion?.[region] || null;
+    const disk = (await this.cachedPrice(s, "gp3", 24 * 3600_000, () => prices.diskByRegion(this.ctx, c)))?.byRegion?.[region] || null;
     const ipv4 = await this.cachedPrice(s, `ipv4:${region}`, 24 * 3600_000, () => prices.publicIpv4Hourly(this.ctx, c, region));
-    const missing = [!compute && `${recipe.type} (${recipe.market})`, !disk && "disk", !ipv4 && "public IPv4"].filter(Boolean);
-    if (missing.length) throw new DeckError(409, `AWS returned no price for: ${missing.join(", ")} in ${region}. Without a price there is no start.`);
-    const q = quote({ type: recipe.type, market: recipe.market, hours: recipe.hours, diskGiB: recipe.diskGiB, prices: { compute, disk, ipv4 } });
-    return { q, compute };
+    const missing = [!compute && `${run.type} (${run.market})`, !disk && "disk", !ipv4 && "public IPv4"].filter(Boolean);
+    if (missing.length) return { region, missing };
+    return { region, compute, q: quote({ type: run.type, market: run.market, hours: run.hours, diskGiB: run.diskGiB, prices: { compute, disk, ipv4 } }) };
   }
 
-  async checkCapacity(s, run) {
+  async checkCapacity(s, run, region) {
     const c = await this.credsFor(s.config, "control");
-    const quota = await aws.serviceQuota(this.ctx, c, s.config.region, QUOTA[run.market]).catch(() => null);
-    const busy = Object.values(s.runs).filter((r) => ACTIVE.has(r.state) && r.market === run.market).reduce((n, r) => n + getType(r.type).vcpu, 0);
-    (s.cache.quotas ||= {})[run.market] = { vcpu: quota, at: this.ctx.now().toISOString() };
+    const quota = await aws.serviceQuota(this.ctx, c, region, QUOTA[run.market]).catch(() => null);
+    const busy = Object.values(s.runs).filter((r) => ACTIVE.has(r.state) && r.market === run.market && (r.region || s.config.region) === region).reduce((n, r) => n + getType(r.type).vcpu, 0);
+    ((s.cache.quotas ||= {})[region] ||= {})[run.market] = { vcpu: quota, at: this.ctx.now().toISOString() };
     const need = getType(run.type).vcpu;
     if (quota !== null && busy + need > quota)
-      throw new DeckError(409, `This needs ${need} vCPU, ${busy} are in use by Burstdeck and your ${run.market} quota is ${quota}. Request more at ${QUOTA_URL(s.config.region)} (approval can take hours).`);
+      throw new DeckError(409, `This needs ${need} vCPU, ${busy} are in use by Burstdeck in ${region} and your ${run.market} quota there is ${quota}. Request more at ${QUOTA_URL(region)} (approval can take hours).`);
     return { quota, busy, need };
   }
 
@@ -254,27 +258,47 @@ export class Deck {
     };
     await this.fillQuote(s, run);
     s.runs[run.id] = run;
-    event(run, now, "requested", `Max ${fmtCents(run.maxCents)} for ${run.hours} h on ${run.type} (${run.market}), prices as of ${run.quote.asOf}`);
+    event(run, now, "requested", `Max ${fmtCents(run.maxCents)} for ${run.hours} h on ${run.type} (${run.market}) in ${run.region}, prices as of ${run.quote.asOf}`);
     await this.save(s);
     return run;
   }
 
-  async fillQuote(s, run) {
-    const { q, compute } = await this.buildQuote(s, run);
-    run.capacity = await this.checkCapacity(s, run);
-    run.quote = q;
-    run.maxCents = q.maxCents;
-    run.spotMaxUsdPerHour = run.market === "spot" ? compute.usdPerHour : "";
+  /**
+   * Prices the run in every allowed region and picks the cheapest one that has room in its vCPU quota.
+   * With `region`, the person chose a region themselves: only that one is used.
+   */
+  async fillQuote(s, run, { region } = {}) {
+    if (region && !s.config.regions.includes(region)) throw new DeckError(400, `${region} is not one of the regions allowed in your stack.`);
+    const c = await this.credsFor(s.config, "control");
+    const all = await Promise.all(s.config.regions.map((r) => this.regionQuote(s, run, r, c)));
+    const priced = all.filter((o) => o.q).sort((a, b) => a.q.maxMicro - b.q.maxMicro || a.region.localeCompare(b.region));
+    if (!priced.length) throw new DeckError(409, `AWS returned no price in any allowed region (${all.map((o) => `${o.region}: ${o.missing.join(", ")}`).join("; ")}). Without a price there is no start.`);
+    const order = region ? priced.filter((o) => o.region === region) : priced;
+    if (!order.length) throw new DeckError(409, `AWS returned no price for ${run.type} (${run.market}) in ${region}. Pick another region.`);
+    let pick = null;
+    let lastError = null;
+    for (const o of order) {
+      try { run.capacity = await this.checkCapacity(s, run, o.region); pick = o; break; }
+      catch (e) { if (!(e instanceof DeckError)) throw e; o.blocked = e.message; lastError = e; }
+    }
+    if (!pick) throw lastError;
+    run.region = pick.region;
+    run.pinnedRegion = region || null;
+    run.quote = pick.q;
+    run.maxCents = pick.q.maxCents;
+    run.spotMaxUsdPerHour = run.market === "spot" ? pick.compute.usdPerHour : "";
+    run.options = priced.map((o) => ({ region: o.region, maxCents: o.q.maxCents, asOf: o.q.asOf, ...(o.blocked && { blocked: o.blocked }) }));
+    run.unpriced = all.filter((o) => !o.q).map((o) => o.region);
     run.quotedAt = this.ctx.now().toISOString();
     run.terms = approvalTerms(run);
   }
 
-  async requote(runId) {
+  async requote(runId, region) {
     const s = await this.load();
     const run = s.runs[runId];
     if (!run || run.state !== "requested") throw new DeckError(409, "Only a waiting request can get a new quote.");
-    await this.fillQuote(s, run);
-    event(run, run.quotedAt, "requoted", `Max ${fmtCents(run.maxCents)}, prices as of ${run.quote.asOf}`);
+    await this.fillQuote(s, run, { region: region || run.pinnedRegion || undefined });
+    event(run, run.quotedAt, "requoted", `Max ${fmtCents(run.maxCents)} in ${run.region}, prices as of ${run.quote.asOf}`);
     await this.save(s);
     return run;
   }
@@ -306,17 +330,21 @@ export class Deck {
     await this.save(s);
 
     try {
-      const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type });
-      const image = await aws.ubuntuImage(this.ctx, creds, s.config.region, getType(run.type).arch);
+      const region = run.region;
+      run.securityGroup = await this.closedGroup(s, region);
+      const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type, region });
+      const image = await aws.ubuntuImage(this.ctx, creds, region, getType(run.type).arch);
+      // Results always go to the bucket in the stack's home region, wherever the server runs.
       const userData = renderUserData({ recipe: run.recipe, runId: run.id, bucket: s.config.bucket, region: s.config.region });
+      const params = (dryRun) => aws.runInstancesParams({ run, imageId: image, userData, profile: s.config.profile, securityGroup: run.securityGroup, dryRun });
       // Pitfall 11: ask AWS first whether the start would work, so a missing right shows up now and not later.
       try {
-        await aws.runInstances(this.ctx, creds, s.config.region, aws.runInstancesParams({ run, imageId: image, userData, config: s.config, dryRun: true }));
+        await aws.runInstances(this.ctx, creds, region, params(true));
         throw new Error("dry run unexpectedly started a server");
       } catch (e) {
         if (e.code !== "DryRunOperation") throw e;
       }
-      run.instanceId = await aws.runInstances(this.ctx, creds, s.config.region, aws.runInstancesParams({ run, imageId: image, userData, config: s.config, dryRun: false }));
+      run.instanceId = await aws.runInstances(this.ctx, creds, region, params(false));
       const at = this.ctx.now();
       run.launchedAt = at.toISOString();
       run.deadlineAt = new Date(at.getTime() + run.hours * 3600_000).toISOString();
@@ -324,11 +352,20 @@ export class Deck {
       event(run, run.launchedAt, "launched", `Server ${run.instanceId} is starting. It deletes itself after ${run.hours} h at the latest.`);
     } catch (e) {
       run.state = "launch_failed";
-      run.error = explain(e, s.config);
+      run.error = explain(e, { region: run.region });
       event(run, this.ctx.now().toISOString(), "launch_failed", run.error);
     }
     await this.save(s);
     return run;
+  }
+
+  /** The closed security group of this stack in the region's default VPC, created on first use. */
+  async closedGroup(s, region) {
+    const c = await this.credsFor(s.config, "control");
+    const vpcId = await aws.defaultVpc(this.ctx, c, region);
+    if (!vpcId) throw new DeckError(409, `There is no default network (VPC) in ${region}. Create one in the VPC console there (Actions → Create default VPC), or remove ${region} from the stack's regions.`);
+    const name = `${s.config.stack}-closed`;
+    return (await aws.findClosedGroup(this.ctx, c, region, { vpcId, name })) || aws.createClosedGroup(this.ctx, c, region, { vpcId, name });
   }
 
   async stop(runId) {
@@ -336,7 +373,7 @@ export class Deck {
     const run = s.runs[runId];
     if (!run || !["starting", "running"].includes(run.state) || !run.instanceId) throw new DeckError(409, "Only a starting or running server can be stopped.");
     const c = await this.credsFor(s.config, "control");
-    await aws.terminate(this.ctx, c, s.config.region, run.instanceId);
+    await aws.terminate(this.ctx, c, run.region || s.config.region, run.instanceId);
     run.state = "stopping";
     event(run, this.ctx.now().toISOString(), "stopping", "Stop requested. The server saves its results and shuts down.");
     await this.save(s);
@@ -359,12 +396,13 @@ export class Deck {
     const t = now.getTime();
     const iso = now.toISOString();
     const c = await this.credsFor(s.config, "control");
-    const region = s.config.region;
-    const instances = await aws.describeBurstdeckInstances(this.ctx, c, region);
+    // Every allowed region is looked at, also for stray servers, plus any region a run still lives in.
+    const regions = [...new Set([...s.config.regions, ...Object.values(s.runs).filter((r) => ACTIVE.has(r.state) && r.region).map((r) => r.region)])];
+    const instances = (await Promise.all(regions.map((r) => aws.describeBurstdeckInstances(this.ctx, c, r)))).flat();
     const actions = [];
     const kill = async (inst, why, run) => {
       if (["shutting-down", "terminated"].includes(inst.state)) return;
-      await aws.terminate(this.ctx, c, region, inst.instanceId);
+      await aws.terminate(this.ctx, c, inst.region, inst.instanceId);
       actions.push({ instanceId: inst.instanceId, why });
       if (run) event(run, iso, "terminated_by_panel", why);
     };
@@ -384,7 +422,7 @@ export class Deck {
         continue;
       }
       let st = null;
-      try { st = JSON.parse(await aws.s3Get(this.ctx, c, region, s.config.bucket, `runs/${run.id}/status.json`) || "null"); } catch { st = null; }
+      try { st = JSON.parse(await aws.s3Get(this.ctx, c, s.config.region, s.config.bucket, `runs/${run.id}/status.json`) || "null"); } catch { st = null; }
       if (st) { run.phase = st.phase; run.progress = st.progress || ""; run.exitCode = st.exitCode; run.detail = st.detail || ""; run.reportedAt = new Date(st.updatedAt * 1000).toISOString(); }
 
       if (!inst || inst.state === "terminated") {
@@ -421,11 +459,14 @@ export class Deck {
     if (!s.config) throw new DeckError(409, "Connect your AWS account first.");
     const c = await this.credsFor(s.config, "control");
     const offers = [];
+    // For each type, the cheapest of the allowed regions (one Price List call per type covers every region).
     for (const type of TYPE_NAMES) {
-      const p = await this.cachedPrice(s, `od:${s.config.region}:${type}`, 24 * 3600_000, () => prices.onDemandHourly(this.ctx, c, s.config.region, type));
-      if (p) offers.push({ type, usdPerHour: p.usdPerHour, at: p.at });
+      const all = await this.cachedPrice(s, `od:${type}`, 24 * 3600_000, () => prices.onDemandByRegion(this.ctx, c, type));
+      const best = s.config.regions.map((region) => ({ region, p: all?.byRegion?.[region] })).filter((x) => x.p)
+        .sort((a, b) => Number(a.p.usdPerHour) - Number(b.p.usdPerHour))[0];
+      if (best) offers.push({ type, region: best.region, usdPerHour: best.p.usdPerHour, at: best.p.at });
     }
-    s.cache.board = { market: "on-demand", region: s.config.region, at: this.ctx.now().toISOString(), ranked: rankPerCore(offers) };
+    s.cache.board = { market: "on-demand", regions: s.config.regions, at: this.ctx.now().toISOString(), ranked: rankPerCore(offers) };
     await this.save(s);
     return s.cache.board;
   }
@@ -448,49 +489,60 @@ export class Deck {
     const add = (id, ok, detail) => checks.push({ id, ok, detail });
     add("panel-url", /^https:\/\/[a-z0-9.-]+$/.test(this.issuer), this.issuer || "PANEL_URL is not set");
     if (!s.config) { add("connected", false, "Paste the PanelConnection line from the stack's Outputs."); return { checks }; }
-    add("connected", true, `Region ${s.config.region}`);
+    add("connected", true, `Results in ${s.config.region}. Servers may run in: ${s.config.regions.join(", ")}`);
     let c;
     try { c = await this.credsFor(s.config, "control"); add("trust", true, "AWS accepts the panel's token (no keys stored)."); }
     catch (e) { add("trust", false, explain(e, s.config)); return { checks }; }
-    const r = s.config.region;
-    await step(add, "default-network", async () => (await aws.hasDefaultVpc(this.ctx, c, r)) || "No default VPC in this region. Create one in the VPC console (Actions → Create default VPC).");
-    for (const market of ["on-demand", "spot"]) {
-      await step(add, `quota-${market}`, async () => {
-        const q = await aws.serviceQuota(this.ctx, c, r, QUOTA[market]);
-        return q > 0 ? `${q} vCPU` : `0 vCPU: request more at ${QUOTA_URL(r)}`;
+    for (const r of s.config.regions) {
+      // Prepares the region on the way: the closed security group is created here if it is missing.
+      const group = await step(add, `network:${r}`, async () => `${await this.closedGroup(s, r)} (closed: nothing inbound)`);
+      await step(add, `quota:${r}`, async () => {
+        const q = await Promise.all(["on-demand", "spot"].map((m) => aws.serviceQuota(this.ctx, c, r, QUOTA[m]).catch(() => null)));
+        if (!q[0]) return `0 vCPU on-demand: request more at ${QUOTA_URL(r)}`;
+        return `${q[0]} vCPU on-demand, ${q[1] ?? 0} vCPU Spot`;
+      });
+      if (!group) continue;
+      await step(add, `start-dry-run:${r}`, async () => {
+        const run = { id: `check${newId()}`.slice(0, 16), recipeId: "check", type: "c7a.medium", market: "on-demand", diskGiB: 8, hours: 1 };
+        const securityGroup = await this.closedGroup(s, r);
+        const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type, region: r });
+        const image = await aws.ubuntuImage(this.ctx, creds, r, "x86_64");
+        try {
+          await aws.runInstances(this.ctx, creds, r, aws.runInstancesParams({ run, imageId: image, userData: "#!/bin/bash\nshutdown -h now\n", profile: s.config.profile, securityGroup, dryRun: true }));
+          return "dry run started a server: this must not happen";
+        } catch (e) {
+          if (e.code === "DryRunOperation") return "A start would succeed (tested as a dry run, nothing was started).";
+          throw e;
+        }
       });
     }
     await step(add, "spot-role", async () => (await aws.roleExists(this.ctx, c, "AWSServiceRoleForEC2Spot")) || "Missing. Only needed for Spot: update the stack with 'Create the Spot service role' = Yes.");
-    await step(add, "start-dry-run", async () => {
-      const run = { id: `check${newId()}`.slice(0, 16), recipeId: "check", type: "c7a.medium", market: "on-demand", diskGiB: 8, hours: 1 };
-      const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type });
-      const image = await aws.ubuntuImage(this.ctx, creds, r, "x86_64");
-      try {
-        await aws.runInstances(this.ctx, creds, r, aws.runInstancesParams({ run, imageId: image, userData: "#!/bin/bash\nshutdown -h now\n", config: s.config, dryRun: true }));
-        return "dry run started a server: this must not happen";
-      } catch (e) {
-        if (e.code === "DryRunOperation") return "A start would succeed (tested as a dry run, nothing was started).";
-        throw e;
-      }
-    });
     await step(add, "start-role-is-narrow", async () => {
       const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["ec2:TerminateInstances", "iam:CreateUser", "ec2:AuthorizeSecurityGroupIngress", "s3:GetObject"] });
       const wide = res.filter((x) => x.decision === "allowed").map((x) => x.action);
       return wide.length ? `The start role can do more than it should: ${wide.join(", ")}` : true;
+    });
+    await step(add, "control-role-cannot-open-the-group", async () => {
+      const res = await aws.simulate(this.ctx, c, { roleArn: s.config.control, actions: ["ec2:AuthorizeSecurityGroupIngress", "ec2:RunInstances", "ec2:ModifyInstanceAttribute"] });
+      const wide = res.filter((x) => x.decision === "allowed").map((x) => x.action);
+      return wide.length ? `The control role can do more than it should: ${wide.join(", ")}` : true;
     });
     for (const ch of checks) if (ch.ok === true && ch.detail === true) ch.detail = "ok";
     return { checks, at: this.ctx.now().toISOString() };
   }
 }
 
+/** Runs one check. Returns true when it passed. */
 async function step(add, id, fn) {
   try {
     const v = await fn();
-    if (v === true) add(id, true, "ok");
-    else if (typeof v === "string" && /^(No |Missing|0 vCPU|The start role can|dry run started)/.test(v)) add(id, false, v);
-    else add(id, true, v);
+    if (v === true) { add(id, true, "ok"); return true; }
+    if (typeof v === "string" && /^(No |Missing|0 vCPU|The (start|control) role can|dry run started)/.test(v)) { add(id, false, v); return false; }
+    add(id, true, v);
+    return true;
   } catch (e) {
-    add(id, false, explain(e));
+    add(id, false, e instanceof DeckError ? e.message : explain(e, { region: id.split(":")[1] }));
+    return false;
   }
 }
 

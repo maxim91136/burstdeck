@@ -2,8 +2,8 @@
 //
 // AWS trusts tokens signed with this key (set up by the CloudFormation template). The key pair is created
 // inside the panel's Durable Object on first use and never leaves it; no person ever handles it.
-// Tokens live 5 minutes. A start token carries the approved run and server type as session tags, and the
-// start role only allows a launch that matches both.
+// Tokens live 5 minutes. A start token carries the approved run, server type and region as session tags,
+// and the start role only allows a launch that matches all three.
 import { AUDIENCE, SUB } from "../../infra/constants.js";
 
 const enc = new TextEncoder();
@@ -36,14 +36,14 @@ export function discovery(issuer) {
 export const jwks = (key) => ({ keys: [key.public] });
 
 /** kind: "start" (needs run and type) or "control". */
-export async function mintToken(key, { issuer, kind, run, type, now }) {
+export async function mintToken(key, { issuer, kind, run, type, region, now }) {
   if (!SUB[kind]) throw new Error(`unknown token kind ${kind}`);
-  if (kind === "start" && (!run || !type)) throw new Error("a start token needs the approved run and type");
+  if (kind === "start" && (!run || !type || !region)) throw new Error("a start token needs the approved run, type and region");
   const iat = Math.floor(now.getTime() / 1000);
   const payload = {
     iss: issuer, sub: SUB[kind], aud: AUDIENCE, iat, nbf: iat - 30, exp: iat + TOKEN_SECONDS,
     jti: b64url(crypto.getRandomValues(new Uint8Array(12))),
-    ...(kind === "start" && { "https://aws.amazon.com/tags": { principal_tags: { run: [run], type: [type] }, transitive_tag_keys: [] } }),
+    ...(kind === "start" && { "https://aws.amazon.com/tags": { principal_tags: { run: [run], type: [type], region: [region] }, transitive_tag_keys: [] } }),
   };
   const head = b64urlJson({ alg: "RS256", typ: "JWT", kid: key.kid });
   const body = b64urlJson(payload);

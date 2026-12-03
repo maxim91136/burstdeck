@@ -8,9 +8,10 @@ import { TYPE_NAMES } from "../src/shared/catalog.js";
 
 const ACC = "123456789012"; // AWS documentation placeholder
 const R = "eu-north-1";
+const REGIONS = ["eu-north-1", "eu-central-1", "us-east-1"];
 const VALUES = {
-  "AWS::Partition": "aws", "AWS::Region": R, "AWS::AccountId": ACC, "AWS::StackName": "bd",
-  "ServerSecurityGroup.GroupId": "sg-0closed", "ServerRole.Arn": `arn:aws:iam::${ACC}:role/bd-server`,
+  "AWS::Partition": "aws", "AWS::Region": R, "AWS::AccountId": ACC, "AWS::StackName": "bd", Regions: REGIONS,
+  "ServerRole.Arn": `arn:aws:iam::${ACC}:role/bd-server`,
   "ResultsBucket.Arn": "arn:aws:s3:::bd-results", "StartRole.Arn": `arn:aws:iam::${ACC}:role/bd-start`,
   PanelUrl: "https://deck.example.com", PanelIdentityProvider: `arn:aws:iam::${ACC}:oidc-provider/deck.example.com`,
   BudgetDenyPolicy: `arn:aws:iam::${ACC}:policy/bd-budget-stop`,
@@ -24,24 +25,27 @@ const CONTROL = inline("ControlRole");
 const SERVER = inline("ServerRole");
 const BUDGET_STOP = res("BudgetDenyPolicy").PolicyDocument;
 
-const ec2 = (r) => `arn:aws:ec2:${R}:${ACC}:${r}`;
+const ec2 = (r, region = R) => `arn:aws:ec2:${region}:${ACC}:${r}`;
 const RUN = "run0001abc";
 
 /** A RunInstances call as the panel makes it, with the session tags from the approved token. */
 function launch(o = {}) {
   const x = {
     tokenRun: RUN, tokenType: "c7a.large", type: "c7a.large", runTag: RUN, managed: "true", imds: "required",
-    imageOwner: "099720109477", sg: "sg-0closed", disk: 16, spot: false, ...o,
+    imageOwner: "099720109477", sgTag: "bd-closed", disk: 16, spot: false, region: R, tokenRegion: R, ...o,
   };
+  const at = (r) => ec2(r, x.region);
   const reqTags = { ...(x.runTag !== null && { [`aws:RequestTag/burstdeck:run`]: x.runTag }), ...(x.managed !== null && { [`aws:RequestTag/burstdeck:managed`]: x.managed }) };
   const resources = [
-    { arn: ec2("instance/*"), context: { "ec2:InstanceType": x.type, "ec2:MetadataHttpTokens": x.imds, ...reqTags } },
-    { arn: ec2("volume/*"), context: { "ec2:VolumeSize": x.disk, ...reqTags } },
-    { arn: `arn:aws:ec2:${R}::image/ami-0abc`, context: { "ec2:Owner": x.imageOwner } },
-    { arn: ec2("subnet/subnet-1") }, { arn: ec2("network-interface/*") }, { arn: ec2(`security-group/${x.sg}`) },
-    ...(x.spot ? [{ arn: ec2("spot-instances-request/*"), context: reqTags }] : []),
+    { arn: at("instance/*"), context: { "ec2:InstanceType": x.type, "ec2:MetadataHttpTokens": x.imds, ...reqTags } },
+    { arn: at("volume/*"), context: { "ec2:VolumeSize": x.disk, ...reqTags } },
+    { arn: `arn:aws:ec2:${x.region}::image/ami-0abc`, context: { "ec2:Owner": x.imageOwner } },
+    { arn: at("subnet/subnet-1") }, { arn: at("network-interface/*") },
+    { arn: at("security-group/sg-0abc"), context: x.sgTag === null ? {} : { "ec2:ResourceTag/burstdeck:sg": x.sgTag } },
+    ...(x.spot ? [{ arn: at("spot-instances-request/*"), context: reqTags }] : []),
   ];
-  const context = {};
+  const context = { "aws:RequestedRegion": x.region };
+  if (x.tokenRegion !== null) context["aws:PrincipalTag/region"] = x.tokenRegion;
   if (x.tokenRun !== null) context["aws:PrincipalTag/run"] = x.tokenRun;
   if (x.tokenType !== null) context["aws:PrincipalTag/type"] = x.tokenType;
   return { action: "ec2:RunInstances", resources, context };
@@ -63,9 +67,13 @@ test("start role: everything outside the approval is refused", () => {
     "not marked as Burstdeck": { managed: null },
     "IMDSv1 allowed": { imds: "optional" },
     "an image not from Canonical": { imageOwner: "111122223333" },
-    "an open security group": { sg: "sg-0open" },
+    "a security group that is not Burstdeck's": { sgTag: null },
+    "the closed group of another stack": { sgTag: "other-closed" },
+    "another region than approved": { region: "eu-central-1" },
+    "a region outside the stack, even if the token says so": { region: "ap-south-1", tokenRegion: "ap-south-1" },
+    "a token without a region": { tokenRegion: null },
     "a disk over the limit": { disk: 1001 },
-    "a token without tags": { tokenRun: null, tokenType: null },
+    "a token without tags": { tokenRun: null, tokenType: null, tokenRegion: null },
     "Spot request for another run": { spot: true, runTag: RUN },
   };
   for (const [why, o] of Object.entries(refused)) {
@@ -77,6 +85,10 @@ test("start role: everything outside the approval is refused", () => {
     }
     assert.equal(may(START, launch(o)), false, why);
   }
+});
+
+test("start role: every allowed region works when it is the approved one", () => {
+  for (const r of REGIONS) assert.equal(may(START, launch({ region: r, tokenRegion: r })), true, r);
 });
 
 test("start role: every catalog type can be launched when approved, nothing else", () => {
@@ -114,6 +126,23 @@ test("control role: terminates only Burstdeck servers, never starts one", () => 
   assert.equal(evaluate(CONTROL, { action: "s3:PutObject", resource: "arn:aws:s3:::bd-results/runs/x" }), "implicitDeny");
   assert.equal(evaluate(CONTROL, { action: "iam:SimulatePrincipalPolicy", resource: VALUES["StartRole.Arn"] }), "allowed");
   assert.equal(evaluate(CONTROL, { action: "iam:SimulatePrincipalPolicy", resource: `arn:aws:iam::${ACC}:role/admin` }), "implicitDeny");
+  assert.equal(evaluate(CONTROL, { action: "iam:SimulatePrincipalPolicy", resource: `arn:aws:iam::${ACC}:role/bd-control` }), "allowed");
+});
+
+test("control role: may create the closed group in allowed regions, never open one", () => {
+  const create = (region, tags = { "aws:RequestTag/burstdeck:sg": "bd-closed", "aws:RequestTag/burstdeck:managed": "true" }) => evaluateRequest(CONTROL, {
+    action: "ec2:CreateSecurityGroup", context: { "aws:RequestedRegion": region },
+    resources: [{ arn: ec2("security-group/*", region), context: tags }, { arn: ec2("vpc/vpc-1", region) }],
+  }).allowed;
+  for (const r of REGIONS) assert.equal(create(r), true, r);
+  assert.equal(create("ap-south-1"), false, "outside the stack's regions");
+  assert.equal(create(R, { "aws:RequestTag/burstdeck:managed": "true" }), false, "without the stack's group tag");
+  assert.equal(create(R, { "aws:RequestTag/burstdeck:sg": "other-closed", "aws:RequestTag/burstdeck:managed": "true" }), false);
+  const tag = (createAction) => evaluate(CONTROL, { action: "ec2:CreateTags", resource: ec2("security-group/sg-1"), context: createAction ? { "ec2:CreateAction": createAction } : {} });
+  assert.equal(tag("CreateSecurityGroup"), "allowed");
+  assert.equal(tag(null), "implicitDeny", "cannot re-tag an existing group into a Burstdeck group");
+  for (const a of ["ec2:AuthorizeSecurityGroupIngress", "ec2:AuthorizeSecurityGroupEgress", "ec2:ModifySecurityGroupRules", "ec2:DeleteSecurityGroup", "ec2:RunInstances"])
+    assert.equal(evaluate(CONTROL, { action: a, resource: "*" }), "implicitDeny", a);
 });
 
 test("server role: writes its results, reads and touches nothing else", () => {
@@ -136,7 +165,7 @@ test("trust: each role accepts only its own token from the panel", () => {
   assert.equal(assume("StartRole", tok("burstdeck:start", "other")), "implicitDeny");
   assert.equal(assume("ControlRole", tok("burstdeck:control")), "allowed");
   assert.equal(assume("ControlRole", tok("burstdeck:start")), "implicitDeny");
-  assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type"] }, "sts:TagSession"), "allowed");
+  assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type", "region"] }, "sts:TagSession"), "allowed");
   assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type", "admin"] }, "sts:TagSession"), "implicitDeny");
   assert.equal(assume("ControlRole", { ...tok("burstdeck:control"), "aws:TagKeys": ["run"] }, "sts:TagSession"), "implicitDeny");
 });

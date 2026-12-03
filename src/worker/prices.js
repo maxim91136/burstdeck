@@ -23,6 +23,36 @@ export async function onDemandHourly(ctx, creds, region, type) {
   return usd && { usdPerHour: usd, at: ctx.now().toISOString(), source: "AWS Price List API" };
 }
 
+/** On-demand price of one type in every region at once (one Price List call). Result: { at, byRegion: { region: { usdPerHour, at } } }. */
+export async function onDemandByRegion(ctx, creds, type) {
+  const products = await priceProducts(ctx, creds, "AmazonEC2", {
+    instanceType: type, operatingSystem: "Linux", tenancy: "Shared",
+    preInstalledSw: "NA", capacitystatus: "Used", licenseModel: "No License required",
+  });
+  return byRegion(ctx, products, "Hrs", "usdPerHour");
+}
+
+/** gp3 disk price in every region at once. */
+export async function diskByRegion(ctx, creds) {
+  const products = await priceProducts(ctx, creds, "AmazonEC2", { productFamily: "Storage", volumeApiName: "gp3" });
+  return byRegion(ctx, products, "GB-Mo", "usdPerGiBMonth");
+}
+
+function byRegion(ctx, products, unit, field) {
+  const at = ctx.now().toISOString();
+  const groups = {};
+  for (const p of products) {
+    const r = p.product?.attributes?.regionCode;
+    if (r) (groups[r] ||= []).push(...hourlyDimensions(p, unit));
+  }
+  const out = {};
+  for (const [r, list] of Object.entries(groups)) {
+    const usd = maxPrice(list);
+    if (usd) out[r] = { [field]: usd, at, source: "AWS Price List API" };
+  }
+  return { at, byRegion: out };
+}
+
 export async function diskPerGiBMonth(ctx, creds, region) {
   const products = await priceProducts(ctx, creds, "AmazonEC2", { productFamily: "Storage", volumeApiName: "gp3", regionCode: region });
   const usd = maxPrice(products.flatMap((p) => hourlyDimensions(p, "GB-Mo")));

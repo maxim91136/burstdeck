@@ -6,11 +6,12 @@ import { evaluate, evaluateRequest, resolve } from "./iam.mjs";
 import { verifyToken } from "../../src/worker/oidc.js";
 
 export const ACC = "123456789012";
-export const REGION = "eu-north-1";
+export const REGION = "eu-north-1"; // home: the stack and the results bucket live here
+export const REGIONS = ["eu-north-1", "eu-central-1", "us-east-1"]; // where servers may run
 export const PANEL = "https://deck.example.com";
 const VALUES = {
-  "AWS::Partition": "aws", "AWS::Region": REGION, "AWS::AccountId": ACC, "AWS::StackName": "bd",
-  "ServerSecurityGroup.GroupId": "sg-0c105ed1", "ServerRole.Arn": `arn:aws:iam::${ACC}:role/bd-server`,
+  "AWS::Partition": "aws", "AWS::Region": REGION, "AWS::AccountId": ACC, "AWS::StackName": "bd", Regions: REGIONS,
+  "ServerRole.Arn": `arn:aws:iam::${ACC}:role/bd-server`,
   "ResultsBucket.Arn": "arn:aws:s3:::bd-results", "StartRole.Arn": `arn:aws:iam::${ACC}:role/bd-start`,
   PanelUrl: PANEL, PanelIdentityProvider: `arn:aws:iam::${ACC}:oidc-provider/deck.example.com`,
   BudgetDenyPolicy: `arn:aws:iam::${ACC}:policy/bd-budget-stop`,
@@ -23,8 +24,8 @@ export const POLICIES = {
   budgetStop: props("BudgetDenyPolicy").PolicyDocument,
 };
 export const CONNECTION = [
-  `region=${REGION}`, `start=arn:aws:iam::${ACC}:role/bd-start`, `control=arn:aws:iam::${ACC}:role/bd-control`,
-  "bucket=bd-results", "securityGroup=sg-0c105ed1", `profile=arn:aws:iam::${ACC}:instance-profile/bd-server`, "budget=bd-monthly",
+  `region=${REGION}`, `regions=${REGIONS.join(",")}`, `start=arn:aws:iam::${ACC}:role/bd-start`, `control=arn:aws:iam::${ACC}:role/bd-control`,
+  "bucket=bd-results", `profile=arn:aws:iam::${ACC}:instance-profile/bd-server`, "budget=bd-monthly", "stack=bd",
 ].join(";");
 const IMAGES = { "ami-0ubuntuamd64": "099720109477", "ami-0ubuntuarm64": "amazon" };
 
@@ -46,6 +47,9 @@ export class FakeAws {
     this.scp = null; // e.g. "spot" to simulate an organization policy that blocks Spot
     this.spotRole = true;
     this.defaultVpc = true;
+    this.noDefaultVpc = new Set(); // regions without a default VPC
+    this.groups = new Map(); // security groups the panel created
+    this.odByRegion = {}; // region -> { type: price }, overrides the defaults below
     this.quota = { "L-1216C47A": 32, "L-34B43A08": 32 };
     this.od = { "c7a.medium": "0.0614", "c7a.large": "0.1228", "c7a.8xlarge": "1.9648", "c7a.metal-48xl": "11.7888", "c7g.large": "0.0816" };
     this.spot = { "c7a.large": [["eu-north-1a", "0.0400"], ["eu-north-1b", "0.0452"], ["eu-north-1c", "0.0431"]] };
@@ -57,6 +61,14 @@ export class FakeAws {
   }
 
   /** Moves time-dependent states on, as AWS would. */
+  /** On-demand price: as configured for the home region, 10 % more elsewhere unless set in odByRegion. */
+  odFor(region, type) {
+    if (this.odByRegion[region]?.[type]) return this.odByRegion[region][type];
+    const base = this.od[type];
+    if (!base) return null;
+    return region === REGION ? base : (Number(base) * 1.1).toFixed(4);
+  }
+
   advance() {
     for (const i of this.instances.values()) {
       if (i.state === "pending") i.state = "running";
@@ -77,10 +89,10 @@ export class FakeAws {
     if (host.startsWith("sts.")) return this.sts(new URLSearchParams(body));
     const session = this.session(init.headers || {});
     if (!session) return xmlErr(403, "InvalidClientTokenId", "The security token included in the request is invalid.");
-    if (host.startsWith("ec2.")) return this.ec2(session, new URLSearchParams(body));
+    if (host.startsWith("ec2.")) return this.ec2(session, new URLSearchParams(body), host.split(".")[1]);
     if (host === "api.pricing.us-east-1.amazonaws.com") return this.pricing(session, JSON.parse(body));
     if (host.startsWith("servicequotas.")) return jsonRes({ Quota: { Value: this.quota[JSON.parse(body).QuotaCode] ?? 0 } });
-    if (host.startsWith("ssm.")) return this.ssm(session, JSON.parse(body));
+    if (host.startsWith("ssm.")) return this.ssm(session, { ...JSON.parse(body), region: host.split(".")[1] });
     if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "3.17", Unit: "USD" } }, Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) return this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
     if (host === "iam.amazonaws.com") return this.iam(session, new URLSearchParams(body));
@@ -116,39 +128,63 @@ export class FakeAws {
     return ok(`<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>${id}</AccessKeyId><SecretAccessKey>s${id}</SecretAccessKey><SessionToken>t${id}</SessionToken><Expiration>${exp}</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`);
   }
 
-  ec2(session, p) {
+  ec2(session, p, region) {
     const action = p.get("Action");
-    this.calls.push(`ec2:${action}${p.get("DryRun") ? ":dry" : ""}`);
+    this.calls.push(`ec2:${action}${p.get("DryRun") ? ":dry" : ""}${region === REGION ? "" : `@${region}`}`);
     if (this.fail[action]) { const f = this.fail[action]; return xmlErr(f.status || 400, f.code, f.message || ""); }
-    const arn = (r) => `arn:aws:ec2:${REGION}:${ACC}:${r}`;
+    const arn = (r) => `arn:aws:ec2:${region}:${ACC}:${r}`;
+    const where = { "aws:RequestedRegion": region };
+    const denied = () => xmlErr(403, "UnauthorizedOperation", "You are not authorized to perform this operation.");
     switch (action) {
-      case "RunInstances": return this.runInstances(session, p, arn);
+      case "RunInstances": return this.runInstances(session, p, arn, region);
       case "DescribeInstances": {
-        if (!this.allowed(session, "ec2:DescribeInstances")) return xmlErr(403, "UnauthorizedOperation", "You are not authorized to perform this operation.");
-        const list = [...this.instances.values()].filter((i) => i.tags["burstdeck:managed"] === "true");
+        if (!this.allowed(session, "ec2:DescribeInstances", "*", where)) return denied();
+        const list = [...this.instances.values()].filter((i) => i.tags["burstdeck:managed"] === "true" && i.region === region);
         return ok(`<DescribeInstancesResponse><reservationSet>${list.map((i) => `<item><instancesSet><item><instanceId>${i.id}</instanceId><instanceType>${i.type}</instanceType><launchTime>${i.launchTime}</launchTime><instanceState><name>${i.state}</name></instanceState>${i.reason ? `<stateReason><message>${i.reason}</message></stateReason>` : ""}<tagSet>${Object.entries(i.tags).map(([k, v]) => `<item><key>${k}</key><value>${v}</value></item>`).join("")}</tagSet></item></instancesSet></item>`).join("")}</reservationSet></DescribeInstancesResponse>`);
       }
       case "TerminateInstances": {
         const i = this.instances.get(p.get("InstanceId.1"));
         if (!i) return xmlErr(400, "InvalidInstanceID.NotFound", "no such instance");
-        if (!this.allowed(session, "ec2:TerminateInstances", arn(`instance/${i.id}`), Object.fromEntries(Object.entries(i.tags).map(([k, v]) => [`ec2:ResourceTag/${k}`, v]))))
+        if (i.region !== region) return xmlErr(400, "InvalidInstanceID.NotFound", "no such instance in this region");
+        if (!this.allowed(session, "ec2:TerminateInstances", arn(`instance/${i.id}`), { ...where, ...Object.fromEntries(Object.entries(i.tags).map(([k, v]) => [`ec2:ResourceTag/${k}`, v])) }))
           return xmlErr(403, "UnauthorizedOperation", "You are not authorized to perform this operation.");
         if (i.state !== "terminated") i.state = "shutting-down";
         return ok(`<TerminateInstancesResponse><instancesSet><item><instanceId>${i.id}</instanceId></item></instancesSet></TerminateInstancesResponse>`);
       }
       case "DescribeSpotPriceHistory": {
         const now = this.clock.now().toISOString();
-        const rows = this.spot[p.get("InstanceType.1")] || [];
+        const rows = region === REGION ? this.spot[p.get("InstanceType.1")] || [] : [];
         return ok(`<DescribeSpotPriceHistoryResponse><spotPriceHistorySet>${rows.map(([z, pr]) => `<item><availabilityZone>${z}</availabilityZone><spotPrice>${pr}</spotPrice><timestamp>${now}</timestamp></item>`).join("")}</spotPriceHistorySet></DescribeSpotPriceHistoryResponse>`);
       }
-      case "DescribeVpcs":
-        return ok(`<DescribeVpcsResponse><vpcSet>${this.defaultVpc ? "<item><vpcId>vpc-1</vpcId><isDefault>true</isDefault></item>" : ""}</vpcSet></DescribeVpcsResponse>`);
+      case "DescribeVpcs": {
+        const has = this.defaultVpc && !this.noDefaultVpc.has(region);
+        return ok(`<DescribeVpcsResponse><vpcSet>${has ? `<item><vpcId>vpc-${region}</vpcId><isDefault>true</isDefault></item>` : ""}</vpcSet></DescribeVpcsResponse>`);
+      }
+      case "DescribeSecurityGroups": {
+        if (!this.allowed(session, "ec2:DescribeSecurityGroups", "*", where)) return denied();
+        const vpc = p.get("Filter.1.Value.1"); const name = p.get("Filter.2.Value.1");
+        const found = [...this.groups.values()].filter((g) => g.region === region && g.vpc === vpc && g.tags["burstdeck:sg"] === name);
+        return ok(`<DescribeSecurityGroupsResponse><securityGroupInfo>${found.map((g) => `<item><groupId>${g.id}</groupId></item>`).join("")}</securityGroupInfo></DescribeSecurityGroupsResponse>`);
+      }
+      case "CreateSecurityGroup": {
+        const tags = {};
+        for (let k = 1; p.get(`TagSpecification.1.Tag.${k}.Key`); k++) tags[p.get(`TagSpecification.1.Tag.${k}.Key`)] = p.get(`TagSpecification.1.Tag.${k}.Value`);
+        const reqTags = Object.fromEntries(Object.entries(tags).map(([k, v]) => [`aws:RequestTag/${k}`, v]));
+        const decision = evaluateRequest(this.policiesOf(session), { action: "ec2:CreateSecurityGroup", context: { ...session.ctx, ...where }, resources: [
+          { arn: arn("security-group/*"), context: reqTags }, { arn: arn(`vpc/${p.get("VpcId")}`) },
+        ] });
+        const tagOk = this.allowed(session, "ec2:CreateTags", arn("security-group/*"), { ...where, "ec2:CreateAction": "CreateSecurityGroup" });
+        if (!decision.allowed || !tagOk) return denied();
+        const id = `sg-0${String(this.groups.size + 1).padStart(16, "0")}`;
+        this.groups.set(id, { id, region, vpc: p.get("VpcId"), name: p.get("GroupName"), tags, inbound: [] });
+        return ok(`<CreateSecurityGroupResponse><groupId>${id}</groupId></CreateSecurityGroupResponse>`);
+      }
       default:
         throw new Error(`fake EC2: unexpected action ${action}`);
     }
   }
 
-  runInstances(session, p, arn) {
+  runInstances(session, p, arn, region) {
     const tagsFor = (kind) => {
       for (let n = 1; p.get(`TagSpecification.${n}.ResourceType`); n++) {
         if (p.get(`TagSpecification.${n}.ResourceType`) !== kind) continue;
@@ -161,16 +197,19 @@ export class FakeAws {
     const reqTags = (kind) => Object.fromEntries(Object.entries(tagsFor(kind)).map(([k, v]) => [`aws:RequestTag/${k}`, v]));
     const spot = p.get("InstanceMarketOptions.MarketType") === "spot";
     const image = p.get("ImageId");
+    const group = this.groups.get(p.get("SecurityGroupId.1"));
+    if (!group || group.region !== region) return xmlErr(400, "InvalidGroup.NotFound", `The security group '${p.get("SecurityGroupId.1")}' does not exist in ${region}`);
     const resources = [
       { arn: arn("instance/*"), context: { "ec2:InstanceType": p.get("InstanceType"), "ec2:MetadataHttpTokens": p.get("MetadataOptions.HttpTokens") || "optional", ...reqTags("instance") } },
       { arn: arn("volume/*"), context: { "ec2:VolumeSize": Number(p.get("BlockDeviceMapping.1.Ebs.VolumeSize") || 8), ...reqTags("volume") } },
-      { arn: `arn:aws:ec2:${REGION}::image/${image}`, context: { "ec2:Owner": IMAGES[image] || "unknown-owner" } },
-      { arn: arn("subnet/subnet-1") }, { arn: arn("network-interface/*") }, { arn: arn(`security-group/${p.get("SecurityGroupId.1")}`) },
+      { arn: `arn:aws:ec2:${region}::image/${image}`, context: { "ec2:Owner": IMAGES[image] || "unknown-owner" } },
+      { arn: arn("subnet/subnet-1") }, { arn: arn("network-interface/*") },
+      { arn: arn(`security-group/${p.get("SecurityGroupId.1")}`), context: Object.fromEntries(Object.entries(group?.tags || {}).map(([k, v]) => [`ec2:ResourceTag/${k}`, v])) },
       ...(spot ? [{ arn: arn("spot-instances-request/*"), context: reqTags("spot-instances-request") }] : []),
     ];
-    const decision = evaluateRequest(this.policiesOf(session), { action: "ec2:RunInstances", resources, context: session.ctx });
+    const decision = evaluateRequest(this.policiesOf(session), { action: "ec2:RunInstances", resources, context: { ...session.ctx, "aws:RequestedRegion": region } });
     const tagOk = ["instance", "volume", ...(spot ? ["spot-instances-request"] : [])].every((k) =>
-      this.allowed(session, "ec2:CreateTags", arn(`${k}/*`), { "ec2:CreateAction": "RunInstances" }));
+      this.allowed(session, "ec2:CreateTags", arn(`${k}/*`), { "ec2:CreateAction": "RunInstances", "aws:RequestedRegion": region }));
     if (!decision.allowed || !tagOk) return xmlErr(403, "UnauthorizedOperation", "You are not authorized to perform this operation.");
     if (spot && this.scp === "spot") return xmlErr(403, "UnauthorizedOperation", "You are not authorized to perform this operation. User is not authorized with an explicit deny in a service control policy");
     if (spot && !this.spotRole) return xmlErr(403, "AuthFailure.ServiceLinkedRoleCreationNotPermitted", "The provided credentials do not have permission to create the service-linked role for EC2 Spot Instances.");
@@ -180,7 +219,7 @@ export class FakeAws {
     if (token && this.tokens.has(token)) return ok(`<RunInstancesResponse><instancesSet><item><instanceId>${this.tokens.get(token)}</instanceId></item></instancesSet></RunInstancesResponse>`);
     const id = `i-${String(this.instances.size + 1).padStart(17, "0")}`;
     const userData = new TextDecoder().decode(Uint8Array.from(atob(p.get("UserData")), (c) => c.charCodeAt(0)));
-    this.instances.set(id, { id, type: p.get("InstanceType"), state: "pending", launchTime: this.clock.now().toISOString(), tags: tagsFor("instance"), userData, spot, maxPrice: p.get("InstanceMarketOptions.SpotOptions.MaxPrice"), params: Object.fromEntries(p) });
+    this.instances.set(id, { id, region, securityGroup: group.id, type: p.get("InstanceType"), state: "pending", launchTime: this.clock.now().toISOString(), tags: tagsFor("instance"), userData, spot, maxPrice: p.get("InstanceMarketOptions.SpotOptions.MaxPrice"), params: Object.fromEntries(p) });
     if (token) this.tokens.set(token, id);
     return ok(`<RunInstancesResponse><instancesSet><item><instanceId>${id}</instanceId></item></instancesSet></RunInstancesResponse>`);
   }
@@ -190,8 +229,10 @@ export class FakeAws {
     if (!this.allowed(session, "pricing:GetProducts")) return jsonRes({ __type: "AccessDeniedException" }, 400);
     const f = Object.fromEntries(req.Filters.map((x) => [x.Field, x.Value]));
     const product = (unit, usd, attributes = {}) => JSON.stringify({ product: { attributes }, terms: { OnDemand: { a: { priceDimensions: { b: { unit, pricePerUnit: { USD: usd } } } } } } });
-    if (req.ServiceCode === "AmazonEC2" && f.instanceType) return jsonRes({ PriceList: this.od[f.instanceType] ? [product("Hrs", this.od[f.instanceType])] : [] });
-    if (req.ServiceCode === "AmazonEC2" && f.volumeApiName === "gp3") return jsonRes({ PriceList: this.gp3 ? [product("GB-Mo", this.gp3)] : [] });
+    const regions = f.regionCode ? [f.regionCode] : REGIONS;
+    if (req.ServiceCode === "AmazonEC2" && f.instanceType)
+      return jsonRes({ PriceList: regions.map((r) => [r, this.odFor(r, f.instanceType)]).filter(([, v]) => v).map(([r, v]) => product("Hrs", v, { regionCode: r })) });
+    if (req.ServiceCode === "AmazonEC2" && f.volumeApiName === "gp3") return jsonRes({ PriceList: this.gp3 ? regions.map((r) => product("GB-Mo", this.gp3, { regionCode: r })) : [] });
     if (req.ServiceCode === "AmazonVPC") {
       // Real responses mix many VPC products; only the in-use public IPv4 one counts.
       return jsonRes({ PriceList: [product("Hrs", "0.05", { usagetype: "EUN1-VpcEndpoint-Hours" }), ...(this.ipv4 ? [product("Hrs", this.ipv4, { usagetype: "EUN1-PublicIPv4:InUseAddress" })] : []), product("Hrs", "0.005", { usagetype: "EUN1-PublicIPv4:IdleAddress" })] });
@@ -200,7 +241,7 @@ export class FakeAws {
   }
 
   ssm(session, req) {
-    if (!this.allowed(session, "ssm:GetParameter", `arn:aws:ssm:${REGION}::parameter${req.Name}`)) return jsonRes({ __type: "AccessDeniedException", message: "not allowed" }, 400);
+    if (!this.allowed(session, "ssm:GetParameter", `arn:aws:ssm:${req.region}::parameter${req.Name}`)) return jsonRes({ __type: "AccessDeniedException", message: "not allowed" }, 400);
     return jsonRes({ Parameter: { Value: req.Name.includes("/arm64/") ? "ami-0ubuntuarm64" : "ami-0ubuntuamd64" } });
   }
 
@@ -219,7 +260,8 @@ export class FakeAws {
     if (action === "SimulatePrincipalPolicy") {
       if (!this.allowed(session, "iam:SimulatePrincipalPolicy", p.get("PolicySourceArn"))) return xmlErr(403, "AccessDenied", "not allowed");
       const names = [...p.entries()].filter(([k]) => k.startsWith("ActionNames.member.")).map(([, v]) => v);
-      const members = names.map((a) => `<member><EvalActionName>${a}</EvalActionName><EvalDecision>${evaluate(POLICIES.start, { action: a, resource: "*" })}</EvalDecision></member>`);
+      const policies = p.get("PolicySourceArn").endsWith("/bd-control") ? POLICIES.control : POLICIES.start;
+      const members = names.map((a) => `<member><EvalActionName>${a}</EvalActionName><EvalDecision>${evaluate(policies, { action: a, resource: "*" })}</EvalDecision></member>`);
       return ok(`<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults>${members.join("")}</EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>`);
     }
     throw new Error(`fake IAM: unexpected action ${action}`);

@@ -21,7 +21,7 @@ const rejects = async (p, status, re) => {
 
 test("connection line: parsed strictly", () => {
   assert.equal(parseConnection(CONNECTION).bucket, "bd-results");
-  assert.throws(() => parseConnection("region=eu-north-1"), /check: start, control/);
+  assert.throws(() => parseConnection("region=eu-north-1"), /check: regions, start, control/);
   assert.throws(() => parseConnection(CONNECTION.replace("bucket=bd-results", "bucket=BAD BUCKET")), /bucket/);
 });
 
@@ -127,9 +127,9 @@ test("once the budget stop is attached, no server can start", async () => {
 test("no price, no start; not enough quota, no start", async () => {
   const a = await setup();
   a.aws.ipv4 = null;
-  await rejects(a.deck.request("hello"), 409, /no price for: public IPv4/);
+  await rejects(a.deck.request("hello"), 409, /no price in any allowed region.*public IPv4/);
   const b = await setup({ recipe: { type: "c7a.metal-48xl" } });
-  await rejects(b.deck.request("hello"), 409, /needs 192 vCPU.*quota is 32/);
+  await rejects(b.deck.request("hello"), 409, /needs 192 vCPU.*quota there is 32/);
 });
 
 test("watchdog: past the limit, silent, or orphaned servers are terminated", async () => {
@@ -158,7 +158,7 @@ test("watchdog: past the limit, silent, or orphaned servers are terminated", asy
 
   // orphan: a Burstdeck server that belongs to no run of this panel
   const s3 = await setup();
-  s3.aws.instances.set("i-orphan", { id: "i-orphan", type: "c7a.large", state: "running", launchTime: s3.clock.now().toISOString(), tags: { "burstdeck:managed": "true", "burstdeck:run": "unknownrun1" } });
+  s3.aws.instances.set("i-orphan", { id: "i-orphan", region: "us-east-1", type: "c7a.large", state: "running", launchTime: s3.clock.now().toISOString(), tags: { "burstdeck:managed": "true", "burstdeck:run": "unknownrun1" } });
   assert.equal((await s3.deck.reconcile()).actions.length, 0, "young orphans get a grace period");
   s3.clock.add(ORPHAN_AFTER_MS + 1);
   assert.match((await s3.deck.reconcile()).actions[0].why, /without an active run/);
@@ -192,9 +192,16 @@ test("setup check: green on a good account, names what is missing otherwise", as
   let c = await deck.setupCheck();
   assert.deepEqual(c.checks.filter((x) => !x.ok), [], JSON.stringify(c.checks));
   assert.equal(aws.instances.size, 0, "the check never starts a server");
-  aws.spotRole = false; aws.defaultVpc = false; aws.quota["L-34B43A08"] = 0;
+  assert.equal(aws.groups.size, 3, "one closed group per allowed region, prepared by the check");
+  assert.ok([...aws.groups.values()].every((g) => g.inbound.length === 0 && g.tags["burstdeck:sg"] === "bd-closed"));
+  const again = await deck.setupCheck();
+  assert.equal(aws.groups.size, 3, "an existing group is reused, not duplicated");
+  assert.deepEqual(again.checks.filter((x) => !x.ok), []);
+  aws.spotRole = false; aws.noDefaultVpc.add("us-east-1"); aws.quota["L-1216C47A"] = 0;
   c = await deck.setupCheck();
-  assert.deepEqual(c.checks.filter((x) => !x.ok).map((x) => x.id).sort(), ["default-network", "quota-spot", "spot-role"]);
+  assert.deepEqual(c.checks.filter((x) => !x.ok).map((x) => x.id).sort(),
+    ["network:us-east-1", "quota:eu-central-1", "quota:eu-north-1", "quota:us-east-1", "spot-role"]);
+  assert.match(c.checks.find((x) => x.id === "network:us-east-1").detail, /no default network \(VPC\) in us-east-1/);
 });
 
 test("setup check: a panel at another address is not trusted by AWS", async () => {
@@ -230,4 +237,68 @@ test("watchdog rhythm: nothing before connecting, fast while a run waits or runs
   await deck.approve(r2.id, r2.terms);
   assert.equal(await deck.watch(), "soon");
   clock.add(60_000); aws.advance();
+});
+
+test("regions: the cheapest allowed region is picked, the others are shown with their price", async () => {
+  const { deck, aws } = await setup({ recipe: { hours: 2, diskGiB: 16 } });
+  aws.odByRegion["us-east-1"] = { "c7a.large": "0.1000" };
+  const run = await deck.request("hello");
+  assert.equal(run.region, "us-east-1");
+  assert.deepEqual(run.options.map((o) => o.region), ["us-east-1", "eu-north-1", "eu-central-1"], "cheapest first");
+  assert.ok(run.options[0].maxCents < run.options[1].maxCents);
+  assert.match(run.terms, /region=us-east-1/, "the region is part of what is approved");
+  const launched = await deck.approve(run.id, run.terms);
+  assert.equal(launched.state, "starting", launched.error);
+  const inst = [...aws.instances.values()][0];
+  assert.equal(inst.region, "us-east-1");
+  assert.equal(aws.groups.get(inst.securityGroup).region, "us-east-1", "behind the closed group of that region");
+  assert.match(inst.userData, /shutdown -h \+120/);
+  // results still go to the home bucket
+  const spec = JSON.parse(Buffer.from(inst.userData.match(/SPEC_B64="([A-Za-z0-9+/=]+)"/)[1], "base64").toString());
+  assert.equal(spec.region, "eu-north-1");
+  // the watchdog finds it there and can stop it there
+  aws.advance(); aws.report(run.id, "running");
+  await deck.reconcile();
+  assert.equal((await deck.state()).runs[0].state, "running");
+  assert.equal((await deck.stop(run.id)).state, "stopping");
+  assert.equal(inst.state, "shutting-down");
+});
+
+test("regions: a region chosen by hand sticks; a region outside the stack is refused", async () => {
+  const { deck } = await setup();
+  const run = await deck.request("hello");
+  assert.equal(run.region, "eu-north-1");
+  const moved = await deck.requote(run.id, "eu-central-1");
+  assert.equal(moved.region, "eu-central-1");
+  assert.equal(moved.pinnedRegion, "eu-central-1");
+  assert.ok(moved.maxCents > moved.options[0].maxCents, "the person sees that it costs more");
+  assert.equal((await deck.requote(run.id)).region, "eu-central-1", "a plain refresh keeps the choice");
+  await rejects(deck.requote(run.id, "ap-south-1"), 400, /not one of the regions allowed/);
+  const old = moved.terms;
+  const back = await deck.requote(run.id, "eu-north-1");
+  await rejects(deck.approve(run.id, old), 409, /not what is waiting/);
+  assert.equal((await deck.approve(run.id, back.terms)).state, "starting");
+});
+
+test("regions: a cheaper region without quota is skipped, and the reason is kept", async () => {
+  const { deck, aws } = await setup({ recipe: { type: "c7a.8xlarge" } });
+  aws.odByRegion["us-east-1"] = { "c7a.8xlarge": "1.5000" };
+  const busy = await deck.request("hello");
+  await deck.approve(busy.id, busy.terms); // 32 vCPU in us-east-1, quota 32
+  await deck.saveRecipe({ ...RECIPE_EXAMPLE, id: "second", name: "Second", type: "c7a.8xlarge" });
+  const run = await deck.request("second");
+  assert.equal(run.region, "eu-north-1");
+  assert.match(run.options.find((o) => o.region === "us-east-1").blocked, /quota there is 32/);
+});
+
+test("regions: no default network in a region means no start there, with a clear reason", async () => {
+  const { deck, aws } = await setup();
+  aws.odByRegion["us-east-1"] = { "c7a.large": "0.0500" };
+  aws.noDefaultVpc.add("us-east-1");
+  const run = await deck.request("hello");
+  assert.equal(run.region, "us-east-1");
+  const r = await deck.approve(run.id, run.terms);
+  assert.equal(r.state, "launch_failed");
+  assert.match(r.error, /no default network \(VPC\) in us-east-1/);
+  assert.equal(aws.instances.size, 0);
 });
