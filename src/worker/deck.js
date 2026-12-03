@@ -93,7 +93,8 @@ export function explain(e, { region } = {}) {
 
 export class Deck {
   /** storage: Durable Object storage (get/put); env: { PANEL_URL }; fetch, now: injectable for tests. */
-  constructor({ storage, env, fetch: fetchFn = fetch, now = () => new Date() }) {
+  constructor({ storage, env, fetch: fetchFn = (...args) => fetch(...args), now = () => new Date() }) {
+    // fetch is wrapped: called as ctx.fetch(...), the bare Workers fetch would throw "Illegal invocation".
     this.storage = storage;
     this.env = env;
     this.ctx = { fetch: fetchFn, now };

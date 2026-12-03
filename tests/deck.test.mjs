@@ -322,3 +322,14 @@ test("regions: with many regions only the cheapest are priced in full, and the p
   const pricingCalls = aws.calls.filter((x) => x === "pricing:GetProducts").length - ipv4Before;
   assert.ok(pricingCalls <= 2 + 5, `few Price List calls (${pricingCalls})`);
 });
+
+test("the default fetch works when called as a method (Workers throws 'Illegal invocation' otherwise)", async () => {
+  const original = globalThis.fetch;
+  let seenThis = "unset";
+  globalThis.fetch = function (...a) { seenThis = this; return Promise.resolve(new Response("{}")); };
+  try {
+    const deck = new Deck({ storage: new MemoryStorage(), env: { PANEL_URL: PANEL } });
+    await deck.ctx.fetch("https://example.com/");
+    assert.ok(seenThis === undefined || seenThis === globalThis, "fetch must not be bound to the ctx object");
+  } finally { globalThis.fetch = original; }
+});
