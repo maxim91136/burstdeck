@@ -14,7 +14,7 @@ export async function generate() {
   files["src/shared/boot-template.generated.js"] = `${HEADER}// Source: server/boot.sh (comment lines removed)\nexport const BOOT = ${JSON.stringify(lean)};\n`;
   // The panel's recipe form picks a server from the catalog in the browser.
   const cat = JSON.parse(readFileSync(ROOT + "catalog/types.json", "utf8"));
-  files["web/catalog.generated.js"] = `${HEADER}// Source: catalog/types.json\nexport const TYPES = ${JSON.stringify(cat.types)};\nexport const LIMITS = ${JSON.stringify(cat.limits)};\n`;
+  files["web/catalog.generated.js"] = `${HEADER}// Source: catalog/types.json\nexport const TYPES = ${JSON.stringify(cat.types)};\nexport const LIMITS = ${JSON.stringify(cat.limits)};\nexport const FAMILY_INFO = ${JSON.stringify(cat.families)};\n`;
   const more = await import("./generators-infra.mjs").catch((e) => (e.code === "ERR_MODULE_NOT_FOUND" ? null : Promise.reject(e)));
   if (more) Object.assign(files, await more.generate());
   return files;

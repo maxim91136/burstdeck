@@ -4,7 +4,7 @@
 import { SAMPLE } from "./sample.js";
 import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
-import { TYPES, LIMITS } from "./catalog.generated.js";
+import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
@@ -286,7 +286,8 @@ function pickType(cores, mem) {
 }
 function serverWords(type) {
   const t = TYPES.find((x) => x.type === type);
-  return t ? T.serverSize(t.vcpu, t.memGiB, type) : type;
+  const arm = FAMILY_INFO[type.split(".")[0]]?.arch === "arm64";
+  return t ? T.serverSize(t.vcpu, t.memGiB, type) + (arm ? ", ARM" : "") : type;
 }
 
 function chips(name, values, current, label) {
@@ -362,15 +363,29 @@ function recipeFromDraft() {
   };
 }
 
+/** One row per server family, in plain words: what it is good at, which processor, how big it gets. */
 function board(s) {
   if (!s.board) return `<p class="quiet-empty well">${T.boardEmpty} <button class="key" data-act="board">${T.loadPrices}</button></p>`;
-  const rows = s.board.ranked.slice(0, 8);
-  const max = Math.max(...rows.map((o) => o.perCoreHourMicro));
-  return `<ol class="board well">${rows.map((o) => {
+  const fams = new Map();
+  for (const o of s.board.ranked) {
+    const fam = o.type.split(".")[0];
+    const cur = fams.get(fam);
+    if (!cur || o.perCoreHourMicro < cur.perCoreHourMicro) fams.set(fam, o);
+  }
+  const rows = [...fams.entries()].sort((a, b) => a[1].perCoreHourMicro - b[1].perCoreHourMicro);
+  const max = Math.max(...rows.map(([, o]) => o.perCoreHourMicro));
+  return `<ol class="board well">${rows.map(([fam, o]) => {
     const n = Math.max(1, Math.round((o.perCoreHourMicro / max) * 16));
-    return `<li><span class="type">${esc(o.type)}${o.region ? `<span class="where">${esc(place(o.region))}</span>` : ""}</span><span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
+    const sizes = TYPES.filter((t) => t.type.startsWith(fam + "."));
+    const minC = Math.min(...sizes.map((t) => t.vcpu)), maxC = Math.max(...sizes.map((t) => t.vcpu));
+    const perCoreGb = sizes[0] ? sizes[0].memGiB / sizes[0].vcpu : 0;
+    const arm = FAMILY_INFO[fam]?.arch === "arm64";
+    return `<li><span class="type"><span class="fam">${esc(T.family[fam[0]] || fam)}, ${arm ? "ARM" : "x86"} <code class="code">${esc(fam)}</code></span>
+      <span class="where">${esc(T.familyLine(minC, maxC, perCoreGb, o.region ? place(o.region) : ""))}</span></span>
+      <span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
   }).join("")}</ol>
-  <p class="note">${esc(T.boardNote(dayTime(s.board.at)))}</p>`;
+  <p class="note">${esc(T.boardNote(dayTime(s.board.at)))}</p>
+  <details class="rp-more board-key"><summary>${T.namesTitle}</summary>${T.namesText.map((t) => `<p class="rp-note">${esc(t)}</p>`).join("")}</details>`;
 }
 
 function history(runs) {
