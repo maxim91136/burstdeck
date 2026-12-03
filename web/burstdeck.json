@@ -26,7 +26,8 @@
           },
           "Parameters": [
             "ResultsRetentionDays",
-            "CreateSpotServiceRole"
+            "CreateSpotServiceRole",
+            "CreateWatchRole"
           ]
         }
       ],
@@ -42,6 +43,9 @@
         },
         "CreateSpotServiceRole": {
           "default": "Create the Spot service role? Choose No if this account has used Spot before."
+        },
+        "CreateWatchRole": {
+          "default": "Let the panel see other servers in this account, read only (to show another project's runs)? It can list servers, nothing else."
         }
       }
     }
@@ -69,6 +73,14 @@
         "No"
       ],
       "Default": "No"
+    },
+    "CreateWatchRole": {
+      "Type": "String",
+      "AllowedValues": [
+        "Yes",
+        "No"
+      ],
+      "Default": "No"
     }
   },
   "Conditions": {
@@ -76,6 +88,14 @@
       "Fn::Equals": [
         {
           "Ref": "CreateSpotServiceRole"
+        },
+        "Yes"
+      ]
+    },
+    "CreateWatch": {
+      "Fn::Equals": [
+        {
+          "Ref": "CreateWatchRole"
         },
         "Yes"
       ]
@@ -645,6 +665,65 @@
                       "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly/action/*"
                     }
                   ]
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "WatchRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "CreateWatch",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-watch"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Fn::Sub": [
+            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:watch\"}}}]}",
+            {
+              "PanelHost": {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "https://",
+                      {
+                        "Ref": "PanelUrl"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "watch",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "ListServersOnly",
+                  "Effect": "Allow",
+                  "Action": "ec2:DescribeInstances",
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestedRegion": {
+                        "Ref": "Regions"
+                      }
+                    }
+                  }
                 }
               ]
             }

@@ -168,6 +168,22 @@ test("trust: each role accepts only its own token from the panel", () => {
   assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type", "region"] }, "sts:TagSession"), "allowed");
   assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type", "admin"] }, "sts:TagSession"), "implicitDeny");
   assert.equal(assume("ControlRole", { ...tok("burstdeck:control"), "aws:TagKeys": ["run"] }, "sts:TagSession"), "implicitDeny");
+  assert.equal(assume("WatchRole", tok("burstdeck:watch")), "allowed");
+  assert.equal(assume("WatchRole", tok("burstdeck:control")), "implicitDeny");
+  assert.equal(assume("ControlRole", tok("burstdeck:watch")), "implicitDeny");
+  assert.equal(assume("StartRole", tok("burstdeck:watch")), "implicitDeny");
+});
+
+test("watch role: lists servers in the allowed regions, and can do nothing else", () => {
+  const WATCH = inline("WatchRole");
+  const ctx = (region) => ({ "aws:RequestedRegion": region });
+  assert.equal(tpl.Resources.WatchRole.Condition, "CreateWatch", "only created when asked for");
+  assert.equal(evaluate(WATCH, { action: "ec2:DescribeInstances", resource: "*", context: ctx("eu-north-1") }), "allowed");
+  assert.equal(evaluate(WATCH, { action: "ec2:DescribeInstances", resource: "*", context: ctx("ap-south-1") }), "implicitDeny");
+  for (const a of ["ec2:TerminateInstances", "ec2:StopInstances", "ec2:StartInstances", "ec2:RunInstances", "ec2:CreateTags", "ec2:ModifyInstanceAttribute",
+    "ec2:GetConsoleOutput", "ssm:SendCommand", "s3:GetObject", "iam:PassRole", "sts:AssumeRole"]) {
+    assert.equal(evaluate(WATCH, { action: a, resource: "*", context: ctx("eu-north-1") }), "implicitDeny", a);
+  }
 });
 
 test("the evaluator refuses constructs it does not understand", () => {

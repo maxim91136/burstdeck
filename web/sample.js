@@ -28,6 +28,19 @@ export function SAMPLE(now, lang = "en", picked = null) {
     region: "eu-central-1",
     regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
     spend: { usd: "4.82", at: iso(now, -95) },
+    // Watched lab, read only (made-up numbers in the shape of the real status file).
+    lab: {
+      name: lang === "de" ? "Beweislage-Labor" : "Beweislage lab", source: "https://example.org/status.json", readAt: iso(now, 0), problem: null, stale: false,
+      at: iso(now, -4), running: true, liveAt: iso(now, 0), liveProblem: null,
+      runs: [{ experiment: "s5", type: "c7a.32xlarge", market: "spot", state: "running", since: iso(now, -137), minutes: 137, maxHours: 4, usdPerHour: 1.4682, costUsd: 3.35, doneAtStart: 506,
+        progress: { solver: "cadical153 + drat-trim", ruledOut: 4210, unconfirmed: 0, split: 288, waiting: 1650, minutes: 135 }, event: null, endedOk: null, live: true },
+        { experiment: "s4", type: "c7a.8xlarge", market: "spot", state: "pending", since: iso(now, -1), minutes: 1, maxHours: 2, usdPerHour: null, costUsd: null, progress: null, live: true, fresh: true }],
+      recent: [
+        { experiment: "s5", type: "c7a.metal-48xl", market: "spot", state: "beendet", since: iso(now, -400), minutes: 42, maxHours: 4, usdPerHour: 1.9567, costUsd: 1.36, progress: { ruledOut: 259, split: 246, waiting: 4880 }, event: "spot-reclaimed", endedOk: null },
+        { experiment: "s4", type: "c7a.8xlarge", market: "spot", state: "beendet", since: iso(now, -900), minutes: 120, maxHours: 24, usdPerHour: 0.4344, costUsd: 0.87, progress: { ruledOut: 2324, split: 539, waiting: 9353 }, event: null, endedOk: true },
+      ],
+      credit: { usd: 174.12, issuedUsd: 180, at: iso(now, -300) }, quota: { spot: 192, onDemand: 32 },
+    },
     recipes: [
       { ...S, id: "measurements", name: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit },
       { ...S, id: "prime-search", name: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit },

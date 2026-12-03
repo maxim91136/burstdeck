@@ -236,6 +236,17 @@ function trustDocument(sub, tags) {
   return { "Fn::Sub": [text, { PanelHost: { "Fn::Select": [1, { "Fn::Split": ["https://", { Ref: "PanelUrl" }] }] } }] };
 }
 
+/** Read only: list servers in the allowed regions. EC2 cannot narrow DescribeInstances to a tag; the panel filters. */
+export function watchPolicy() {
+  return {
+    Version: "2012-10-17",
+    Statement: [{
+      Sid: "ListServersOnly", Effect: "Allow", Action: "ec2:DescribeInstances", Resource: "*",
+      Condition: { StringEquals: { "aws:RequestedRegion": ALLOWED_REGIONS } },
+    }],
+  };
+}
+
 export function budgetDenyPolicy() {
   return {
     Version: "2012-10-17",
@@ -254,13 +265,14 @@ export function template() {
         ParameterGroups: [
           { Label: { default: "Your panel" }, Parameters: ["PanelUrl"] },
           { Label: { default: "Where servers may run" }, Parameters: ["Regions"] },
-          { Label: { default: "Options" }, Parameters: ["ResultsRetentionDays", "CreateSpotServiceRole"] },
+          { Label: { default: "Options" }, Parameters: ["ResultsRetentionDays", "CreateSpotServiceRole", "CreateWatchRole"] },
         ],
         ParameterLabels: {
           PanelUrl: { default: "Panel address (https://…, exactly as shown in your panel's setup screen)" },
           Regions: { default: "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region." },
           ResultsRetentionDays: { default: "Delete results after this many days" },
           CreateSpotServiceRole: { default: "Create the Spot service role? Choose No if this account has used Spot before." },
+          CreateWatchRole: { default: "Let the panel see other servers in this account, read only (to show another project's runs)? It can list servers, nothing else." },
         },
       },
     },
@@ -269,8 +281,12 @@ export function template() {
       Regions: { Type: "CommaDelimitedList", Default: DEFAULT_REGIONS.join(",") },
       ResultsRetentionDays: { Type: "Number", Default: 30, MinValue: 1, MaxValue: 3650 },
       CreateSpotServiceRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
+      CreateWatchRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
     },
-    Conditions: { CreateSpot: { "Fn::Equals": [{ Ref: "CreateSpotServiceRole" }, "Yes"] } },
+    Conditions: {
+      CreateSpot: { "Fn::Equals": [{ Ref: "CreateSpotServiceRole" }, "Yes"] },
+      CreateWatch: { "Fn::Equals": [{ Ref: "CreateWatchRole" }, "Yes"] },
+    },
     Resources: {
       PanelIdentityProvider: {
         Type: "AWS::IAM::OIDCProvider",
@@ -337,6 +353,17 @@ export function template() {
           MaxSessionDuration: 3600,
           AssumeRolePolicyDocument: trustDocument(SUB.control, false),
           Policies: [{ PolicyName: "control", PolicyDocument: controlPolicy() }],
+          Tags: tags,
+        },
+      },
+      WatchRole: {
+        Type: "AWS::IAM::Role",
+        Condition: "CreateWatch",
+        Properties: {
+          RoleName: name("watch"),
+          MaxSessionDuration: 3600,
+          AssumeRolePolicyDocument: trustDocument(SUB.watch, false),
+          Policies: [{ PolicyName: "watch", PolicyDocument: watchPolicy() }],
           Tags: tags,
         },
       },

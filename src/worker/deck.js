@@ -17,6 +17,7 @@ import * as prices from "./prices.js";
 import { createKey, mintToken, discovery, jwks } from "./oidc.js";
 import { presignGet } from "./sigv4.js";
 import { inspectRepo, RepoError } from "./repo.js";
+import { LabWatch } from "./lab.js";
 
 export class DeckError extends Error {
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
@@ -46,6 +47,9 @@ const CONNECTION = {
   budget: /^[\w.:-]{1,100}$/,
   stack: /^[A-Za-z][A-Za-z0-9-]{0,127}$/,
 };
+
+/** The watch role sits next to the control role: same account, same stack name, suffix -watch. */
+export const watchRoleArn = (config) => config.control.replace(/-control$/, "-watch");
 
 export function parseConnection(line) {
   const out = {};
@@ -102,6 +106,9 @@ export class Deck {
     this.env = env;
     this.ctx = { fetch: fetchFn, now };
     this.creds = new Map();
+    // Read-only view of another project's runs, if configured: its status file, and with LAB_TAG also the live
+    // server list through the stack's watch role (it can list servers and nothing else).
+    this.lab = LabWatch.from(env, this.ctx, env?.LAB_TAG ? () => this.labServers(env) : null);
     this.inflight = new Map();
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
@@ -149,13 +156,13 @@ export class Deck {
 
   // ---- credentials ------------------------------------------------------------------------------------
   async credsFor(config, kind, tags = {}, { minValidMs = 60_000 } = {}) {
-    const cacheKey = kind === "control" ? "control" : null;
+    const cacheKey = kind === "control" || kind === "watch" ? kind : null;
     const c = cacheKey && this.creds.get(cacheKey);
     if (c && Date.parse(c.expiration) - this.ctx.now().getTime() > minValidMs) return c;
     const token = await mintToken(await this.key(), { issuer: this.issuer, kind, ...tags, now: this.ctx.now() });
     const creds = await aws.assumeRole(this.ctx, {
-      region: config.region, roleArn: kind === "start" ? config.start : config.control, token,
-      session: kind === "start" ? `burstdeck-${tags.run}` : "burstdeck-control",
+      region: config.region, roleArn: kind === "start" ? config.start : kind === "watch" ? watchRoleArn(config) : config.control, token,
+      session: kind === "start" ? `burstdeck-${tags.run}` : `burstdeck-${kind}`,
     });
     if (cacheKey) this.creds.set(cacheKey, creds);
     return creds;
@@ -176,7 +183,16 @@ export class Deck {
       spend: s.cache.spend || null,
       board: s.cache.board || null,
       quotas: s.cache.quotas || null,
+      lab: this.lab ? await this.lab.get() : null,
     };
+  }
+
+  async labServers(env) {
+    const s = await this.load();
+    if (!s.config) return null;
+    const [key, value] = String(env.LAB_TAG).split("=");
+    const creds = await this.credsFor(s.config, "watch");
+    return aws.describeTaggedInstances(this.ctx, creds, env.LAB_REGION || s.config.region, key, value);
   }
 
   /** Upper-bound estimate of what a run has cost so far: quoted hourly price × hours started (at most the cap). */

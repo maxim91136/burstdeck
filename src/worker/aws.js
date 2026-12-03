@@ -84,6 +84,23 @@ export async function describeBurstdeckInstances(ctx, creds, region) {
   return out;
 }
 
+/** Servers carrying one tag (another project's), with what the panel shows of them. Read only. */
+export async function describeTaggedInstances(ctx, creds, region, key, value) {
+  const doc = await ec2(ctx, creds, region, {
+    Action: "DescribeInstances", "Filter.1.Name": `tag:${key}`, "Filter.1.Value.1": value,
+    "Filter.2.Name": "instance-state-name", "Filter.2.Value.1": "pending", "Filter.2.Value.2": "running", "Filter.2.Value.3": "shutting-down", "Filter.2.Value.4": "stopping",
+  });
+  const out = [];
+  for (const res of items(find(doc, "reservationSet"))) {
+    for (const inst of items(find(res, "instancesSet"))) {
+      const tags = Object.fromEntries(items(find(inst, "tagSet")).map((t) => [text(t, "key"), text(t, "value")]));
+      out.push({ state: text(inst, "instanceState", "name"), type: text(inst, "instanceType"), launchTime: text(inst, "launchTime"),
+        spot: text(inst, "instanceLifecycle") === "spot", tags });
+    }
+  }
+  return out;
+}
+
 /** Builds the RunInstances parameters. The same parameters are sent first as a dry run. */
 export function runInstancesParams({ run, imageId, userData, profile, securityGroup, dryRun }) {
   const p = {
