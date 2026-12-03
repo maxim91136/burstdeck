@@ -1,3 +1,4 @@
+import { TYPES } from "./catalog.generated.js";
 // Sample state for the design preview (open the panel with #preview). Every number here is made up for
 // layout only, and the page says so in a banner. The real panel never shows this data.
 const iso = (now, minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
@@ -36,7 +37,7 @@ export function SAMPLE(now, lang = "en", picked = null) {
       {
         ...S, id: "smpl0001aaaa", recipeId: "measurements", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
         repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: chosen.maxCents, terms: "sample",
-        region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 17,
+        alt: { market: "spot", maxCents: Math.round(chosen.maxCents * 0.42) }, region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 6,
         dearer: [["eu-west-2", 861], ["ca-central-1", 866], ["eu-west-3", 872], ["ap-south-1", 880], ["ap-northeast-3", 905], ["ap-southeast-1", 911], ["ap-northeast-2", 915], ["ap-southeast-2", 932], ["ap-northeast-1", 948], ["us-west-1", 956], ["sa-east-1", 1188]].map(([region, fromCents]) => ({ region, fromCents })),
         capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, 61_400),
       },
@@ -56,10 +57,16 @@ export function SAMPLE(now, lang = "en", picked = null) {
     ],
     board: {
       at: iso(now, -40),
-      ranked: [
-        ["c7a.metal-48xl", 52_100], ["c7g.metal", 54_400], ["c7g.16xlarge", 54_400], ["c7g.8xlarge", 54_400],
-        ["c7a.48xlarge", 57_300], ["c7a.16xlarge", 61_400], ["c7a.8xlarge", 61_400], ["m7g.16xlarge", 68_000],
-      ].map(([type, perCoreHourMicro], i) => ({ type, perCoreHourMicro, region: ["us-east-2", "eu-north-1", "us-east-2", "eu-north-1"][i % 4] })),
+      // Made-up per-core prices by family; one model is shown as cheaper in a region that is not allowed.
+      ranked: TYPES.map(({ type, vcpu }) => {
+        const fam = type.split(".")[0];
+        const perCore = { c7g: 0.0387, c7a: 0.0521, m7g: 0.0434, m7a: 0.0598, r7a: 0.0745 }[fam];
+        const usd = (perCore * vcpu).toFixed(4);
+        return {
+          type, usdPerHour: usd, perCoreHourMicro: Math.round(perCore * 1e6), region: fam.endsWith("g") ? "eu-north-1" : "us-east-2",
+          ...(type === "c7a.8xlarge" ? { elsewhere: { region: "ca-central-1", usdPerHour: (perCore * vcpu * 0.93).toFixed(4) } } : {}),
+        };
+      }),
     },
   };
 }

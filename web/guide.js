@@ -41,6 +41,7 @@ export const GUIDE = {
       h: "Regionen: wo es am günstigsten ist",
       p: [
         "Derselbe Server kostet je nach Region unterschiedlich viel. Bei jeder Anfrage vergleicht das Pult alle Regionen, die du bei der Einrichtung erlaubt hast (ab Werk die 17, die jedes AWS-Konto hat), und wählt die günstigste vor, in der dein Kontingent noch reicht. Die günstigsten siehst du mit ihrem genauen Preis und kannst mit einem Tipp wechseln. Bei den übrigen zeigt das Pult, ab welchem Betrag sie liegen: Sie sind nachweislich teurer.",
+        "Vorgewählt ist immer das Günstigste, entschieden wird aber von dir: Im Rezept kannst du statt „automatisch“ ein genaues Modell wählen, und vor dem Start kannst du Region und Markt wechseln. Gründe gibt es genug, etwa Arbeitsspeicher, ARM oder x86 oder der Ort deiner Daten.",
         "Deine Ergebnisse landen immer im Speicher deiner Heimatregion, egal wo gerechnet wurde. Der Weg dorthin kostet je nach Region ein paar Cent pro GB und ist im Höchstpreis nicht enthalten.",
         "Wenn deine Daten die EU nicht verlassen sollen, erlaubst du bei der Einrichtung nur EU-Regionen. Dann kann die Start-Rolle gar nicht woanders starten. Das prüft AWS selbst, nicht nur das Pult.",
       ],
@@ -69,8 +70,9 @@ export const GUIDE = {
       ],
     },
     {
-      h: "Spot: billiger, aber unterbrechbar",
+      h: "Zwei Märkte: normal oder Spot",
       p: [
+        "AWS verkauft Rechenzeit auf zwei Märkten. Normal heißt: fester Listenpreis, der Server läuft sicher bis zum Ende. Spot heißt: übrige Kapazität zum Tagespreis, oft deutlich günstiger. Bei jeder Anfrage zeigt das Pult beide Preise nebeneinander, und du wechselst mit einem Tipp.",
         "Spot-Server sind übrige Kapazität bei AWS und oft deutlich günstiger. Dafür kann AWS sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse. Der Lauf endet als „unterbrochen“.",
         "Der Spot-Preis, den du freigibst, ist auch die Obergrenze bei AWS. Steigt der Marktpreis darüber, startet der Server gar nicht erst oder wird beendet. Mehr als freigegeben zahlst du nicht.",
       ],
@@ -121,6 +123,7 @@ export const GUIDE = {
       h: "Regions: where it is cheapest",
       p: [
         "The same server costs different amounts in different regions. For each request the panel compares every region you allowed during setup (by default the 17 every AWS account has) and preselects the cheapest one where your quota still has room. You see the cheapest ones with their exact price and can switch with one tap. For the rest the panel shows the amount they start from: they are provably dearer.",
+        "The cheapest is always preselected, but you decide: in a recipe you can pick an exact model instead of “automatic”, and before the start you can switch region and market. There are good reasons to, such as memory, ARM or x86, or where your data should be.",
         "Your results always go to the bucket in your home region, wherever the job ran. Getting them there costs a few cents per GB depending on the region, and is not part of the maximum price.",
         "If your data must stay in the EU, allow only EU regions during setup. Then the start role cannot start anywhere else. AWS itself enforces that, not just the panel.",
       ],
@@ -149,8 +152,9 @@ export const GUIDE = {
       ],
     },
     {
-      h: "Spot: cheaper, but can be interrupted",
+      h: "Two markets: normal or Spot",
       p: [
+        "AWS sells computing time on two markets. Normal means a fixed list price, and the server runs to the end for sure. Spot means spare capacity at the day's price, often much cheaper. For every request the panel shows both prices side by side, and you switch with one tap.",
         "Spot servers are spare capacity at AWS and often much cheaper. In return AWS can take them back with two minutes' notice. Burstdeck then saves the results right away, and the run ends as interrupted.",
         "The Spot price you approve is also the cap at AWS. If the market price goes above it, the server does not start or is ended. You never pay more than you approved.",
       ],

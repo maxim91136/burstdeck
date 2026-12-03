@@ -195,8 +195,12 @@ function strip(s) {
   const m = s.spend
     ? `<span class="unit">${T.monthCost(time(s.spend.at))}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
     : `<button class="key" data-act="spend">${T.showMonthCost}</button>`;
-  const where = (s.regions && s.regions.length) ? T.regionsStrip(s.regions.length, place(s.region)) : `AWS ${esc(s.region)}`;
-  return `<div class="module m-strip"><div class="strip"><span class="region" title="${esc((s.regions || []).map(place).join(", "))}">${where}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
+  const regions = s.regions && s.regions.length ? s.regions : [s.region];
+  const where = T.regionsStrip(regions.length, place(s.region));
+  return `<div class="module m-strip"><div class="strip">
+    <details class="region-info" data-key="region-info" ${isOpen("region-info")}><summary class="region">${esc(where)}<span class="info-dot" aria-hidden="true">?</span></summary>
+      <div class="region-pop"><p>${esc(T.regionsAllowed(regions.map(place).join(", ")))}</p><p>${esc(T.regionsHow)}</p><p>${esc(T.regionsElsewhere)}</p></div></details>
+    <span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
 }
 
 function ticket(r) {
@@ -221,6 +225,7 @@ function ticket(r) {
       </div>
     </div>
     ${regionPick(r)}
+    ${marketPick(r)}
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
     ${stale ? `<p class="ticket-note">${T.priceOld} <button class="key" data-act="requote" data-id="${r.id}">${T.freshPrice}</button></p>` : ""}
     <details class="ticket-more" data-key="more:${r.id}" ${isOpen(`more:${r.id}`)}><summary>${T.whatRuns}</summary>
@@ -233,6 +238,17 @@ function ticket(r) {
     </details>
     <p class="ticket-actions"><button class="reject" data-act="reject" data-id="${r.id}">${T.reject}</button></p>
   </div>`;
+}
+
+/** Normal or Spot: both prices side by side, one tap switches. */
+function marketPick(r) {
+  if (!r.alt) return "";
+  const here = { market: r.market, maxCents: r.maxCents };
+  const both = [here, r.alt].sort((a) => (a.market === "on-demand" ? -1 : 1));
+  return `<div class="marketpick" role="group" aria-label="${esc(T.marketLabel)}">${both.map((m) => m.market === r.market
+    ? `<span class="mk on"><span class="mk-name">${T.marketName[m.market]}</span><span class="mk-price">${money(m.maxCents)}</span></span>`
+    : `<button class="mk" data-act="market" data-id="${r.id}" data-market="${m.market}"><span class="mk-name">${T.marketName[m.market]}</span><span class="mk-price">${money(m.maxCents)}</span></button>`).join("")}
+    <span class="rf-hint">${T.marketHint[r.market]}</span></div>`;
 }
 
 /** Where the run will compute, what that saves, and the other allowed regions with their price. */
@@ -293,6 +309,7 @@ function recipes(s) {
 // ---------- a recipe in one go: paste a link, check, adjust, save ----------
 const FAMILIES = [["c7a", "normal"], ["m7a", "more"], ["r7a", "lots"]];
 const CORE_CHOICES = [2, 8, 32, 64, 192];
+const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 let draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
 
@@ -345,7 +362,9 @@ function recipeForm() {
         <div class="rf-field"><span class="rf-label">${T.sizeLabel}</span>
           ${chips("cores", CORE_CHOICES.map((c) => [c, T.coresN(c)]), d.cores, T.sizeLabel)}
           ${chips("mem", FAMILIES.map(([, m]) => [m, T.mem[m]]), d.mem, T.memLabel)}
-          <span class="rf-hint">${esc(T.serverPicked(serverWords(t.type)))}</span></div>
+          <label class="rf-sub"><span class="rf-hint">${T.modelLabel}</span>
+            <select id="rf-type"><option value="">${esc(T.modelAuto(t.type))}</option>${FAMILIES_ALL.map((fam) => `<optgroup label="${esc(`${T.family[fam[0]]}, ${FAMILY_INFO[fam].arch === "arm64" ? "ARM" : "x86"} (${fam})`)}">${TYPES.filter((x) => x.type.startsWith(fam + ".")).map((x) => `<option value="${x.type}" ${d.type === x.type ? "selected" : ""}>${esc(`${x.type}: ${serverWords(x.type).split(" (")[0]}`)}</option>`).join("")}</optgroup>`).join("")}</select></label>
+          <span class="rf-hint">${esc(T.serverPicked(serverWords(d.type || t.type)))}${d.type && FAMILY_INFO[d.type.split(".")[0]]?.arch === "arm64" ? " " + esc(T.armHint) : ""}</span></div>
         <div class="rf-field"><span class="rf-label">${T.hoursLabel}</span>
           ${chips("hours", HOUR_CHOICES.map((h) => [h, T.hoursN(h)]), d.hours, T.hoursLabel)}
           <span class="rf-hint">${T.hoursHint}</span></div>
@@ -372,6 +391,7 @@ function readDraft() {
     repo: v("#rf-repo")?.trim(), name: v("#rf-name"), run: v("#rf-run"), setup: v("#rf-setup"),
     workdir: v("#rf-workdir"), progressFile: v("#rf-progress"), diskGiB: Number(v("#rf-disk")) || draft.diskGiB,
     spot: $("#rf-spot")?.checked ?? draft.spot, patterns: v("#rf-outputs") ?? draft.patterns,
+    type: $("#rf-type") ? v("#rf-type") || "" : draft.type,
   });
 }
 
@@ -386,34 +406,45 @@ function recipeFromDraft() {
     workdir: (d.workdir || ".").trim() || ".",
     outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
     ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
-    type: pickType(d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
+    type: d.type || pickType(d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
   };
 }
 
-/** One row per server family, in plain words: what it is good at, which processor, how big it gets. */
+/** Families as headings, every exact model inside: name, size, price per hour and per core, where. */
 function board(s) {
   if (!s.board) return `<p class="quiet-empty well">${T.boardEmpty} <button class="key" data-act="board">${T.loadPrices}</button></p>`;
-  const fams = new Map();
+  const byFam = new Map();
   for (const o of s.board.ranked) {
     const fam = o.type.split(".")[0];
-    const cur = fams.get(fam);
-    if (!cur || o.perCoreHourMicro < cur.perCoreHourMicro) fams.set(fam, o);
+    if (!byFam.has(fam)) byFam.set(fam, []);
+    byFam.get(fam).push(o);
   }
-  const rows = [...fams.entries()].sort((a, b) => a[1].perCoreHourMicro - b[1].perCoreHourMicro);
-  const max = Math.max(...rows.map(([, o]) => o.perCoreHourMicro));
-  return `<ol class="board well">${rows.map(([fam, o]) => {
-    const n = Math.max(1, Math.round((o.perCoreHourMicro / max) * 16));
-    const sizes = TYPES.filter((t) => t.type.startsWith(fam + "."));
-    const minC = Math.min(...sizes.map((t) => t.vcpu)), maxC = Math.max(...sizes.map((t) => t.vcpu));
-    const perCoreGb = sizes[0] ? sizes[0].memGiB / sizes[0].vcpu : 0;
+  const fams = [...byFam.entries()].map(([fam, list]) => [fam, list.sort((a, b) => cores(a.type) - cores(b.type))])
+    .sort((a, b) => Math.min(...a[1].map((o) => o.perCoreHourMicro)) - Math.min(...b[1].map((o) => o.perCoreHourMicro)));
+  const best = Math.min(...s.board.ranked.map((o) => o.perCoreHourMicro));
+  const group = ([fam, list]) => {
     const arm = FAMILY_INFO[fam]?.arch === "arm64";
-    return `<li><span class="type"><span class="fam">${esc(T.family[fam[0]] || fam)}, ${arm ? "ARM" : "x86"} <code class="code">${esc(fam)}</code></span>
-      <span class="where">${esc(T.familyLine(minC, maxC, perCoreGb, o.region ? place(o.region) : ""))}</span></span>
-      <span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
-  }).join("")}</ol>
+    const low = Math.min(...list.map((o) => o.perCoreHourMicro));
+    const gb = list[0] ? TYPES.find((t) => t.type === list[0].type)?.memGiB / cores(list[0].type) : 0;
+    const key = `fam:${fam}`;
+    return `<details class="fam-group" data-key="${key}" ${isOpen(key)}>
+      <summary><span class="fam-head"><span class="fam">${esc(T.family[fam[0]] || fam)}, ${arm ? "ARM" : "x86"} <code class="code">${esc(fam)}</code></span>
+        <span class="where">${esc(T.familySummary(list.length, gb))}</span></span>
+        <span class="per${low === best ? " best" : ""}">${T.fromPerCore(microUsd(low))}</span><span class="chev" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span></summary>
+      <ul class="models">${list.map((o) => {
+        const t = TYPES.find((x) => x.type === o.type);
+        return `<li><span class="m-name"><code>${esc(o.type)}</code><span class="where">${esc(T.modelLine(t.vcpu, t.memGiB, place(o.region)))}</span>
+            ${o.elsewhere ? `<span class="elsewhere">${esc(T.elsewhere(place(o.elsewhere.region), usd4(o.elsewhere.usdPerHour)))}</span>` : ""}</span>
+          <span class="m-price"><strong>${usd4(o.usdPerHour)}</strong><span class="where">${T.perHour}</span></span>
+          <button class="key" data-act="use-type" data-type="${esc(o.type)}" aria-label="${esc(T.useTypeLabel(o.type))}">${T.useType}</button></li>`;
+      }).join("")}</ul></details>`;
+  };
+  return `<div class="board well">${fams.map(group).join("")}</div>
   <p class="note">${esc(T.boardNote(dayTime(s.board.at)))}</p>
   <details class="rp-more board-key" data-key="board-key" ${isOpen("board-key")}><summary>${T.namesTitle}</summary>${T.namesText.map((t) => `<p class="rp-note">${esc(t)}</p>`).join("")}</details>`;
 }
+const cores = (type) => TYPES.find((t) => t.type === type)?.vcpu || 0;
+const usd4 = (usd) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(Number(usd));
 
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
@@ -558,6 +589,7 @@ main.addEventListener("click", async (e) => {
     readDraft();
     const v = b.dataset.value;
     draft[b.dataset.field] = /^\d+$/.test(v) ? Number(v) : v;
+    if (b.dataset.field === "cores" || b.dataset.field === "mem") draft.type = "";
     render(); main.querySelector(`[data-act=draft][data-field=${b.dataset.field}][data-value="${v}"]`)?.focus(); return;
   }
   const id = b.dataset.id;
@@ -568,6 +600,15 @@ main.addEventListener("click", async (e) => {
       case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
+      case "market": await api(`runs/${id}/requote`, { market: b.dataset.market }); break;
+      case "use-type": {
+        readDraft();
+        draft.type = b.dataset.type;
+        open.set("recipes", true); open.set("form", true); render();
+        toast(T.typeChosen(b.dataset.type));
+        b.disabled = false;
+        return;
+      }
       case "stop": await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
       case "board": await api("board", {}); break;
       case "spend": await api("spend", {}); break;
@@ -722,6 +763,8 @@ function previewApi(path, body) {
 }
 if (preview) $("#preview-note").hidden = false;
 wide.addEventListener("change", () => { open.clear(); if (state) render(); });
+// A choice in the recipe form that changes what the form says (model, Spot) redraws it at once.
+main.addEventListener("change", (e) => { if (["rf-type", "rf-spot"].includes(e.target.id)) { readDraft(); render(); } });
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30_000);

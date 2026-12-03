@@ -369,3 +369,29 @@ test("results and log: a 5-minute download link, only for files that exist", asy
   await rejects(deck.resultLink(run.id, "../../etc"), 400);
   await rejects(deck.resultLink("nope", "log"), 404);
 });
+
+test("market: the other market's price is shown, and one tap switches (the approval follows)", async () => {
+  const { deck } = await setup({ recipe: { hours: 2 } });
+  const run = await deck.request("hello");
+  assert.equal(run.market, "on-demand");
+  assert.equal(run.alt.market, "spot");
+  assert.ok(run.alt.maxCents < run.maxCents, "Spot is cheaper in the fake price list");
+  const spot = await deck.requote(run.id, undefined, "spot");
+  assert.equal(spot.market, "spot");
+  assert.equal(spot.spotMaxUsdPerHour, "0.0452", "the Spot cap is the highest current zone price");
+  assert.equal(spot.alt.market, "on-demand");
+  assert.match(spot.terms, /market=spot/);
+  await rejects(deck.requote(run.id, undefined, "cheap"), 400, /market/);
+  assert.equal((await deck.approve(run.id, spot.terms)).state, "starting");
+});
+
+test("price board: cheapest allowed region per model, and a cheaper region outside the stack is pointed out", async () => {
+  const { deck, aws } = await setup();
+  aws.extraRegions = ["eu-north-1", "eu-central-1", "us-east-1", "us-east-2"];
+  aws.odByRegion["us-east-2"] = { "c7a.large": "0.0900" };
+  const board = await deck.priceBoard();
+  const large = board.ranked.find((o) => o.type === "c7a.large");
+  assert.equal(large.region, "eu-north-1");
+  assert.deepEqual(large.elsewhere, { region: "us-east-2", usdPerHour: "0.0900" });
+  assert.equal(board.ranked.find((o) => o.type === "c7a.medium").elsewhere, undefined);
+});

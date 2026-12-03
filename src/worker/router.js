@@ -17,7 +17,7 @@ const ROUTES = [
   ["POST", /^\/api\/runs$/, "request", (b) => [b.recipeId]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/approve$/, "approve", (b, m) => [m[1], b.terms]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/reject$/, "reject", (b, m) => [m[1]]],
-  ["POST", /^\/api\/runs\/([a-z0-9]+)\/requote$/, "requote", (b, m) => [m[1], typeof b.region === "string" ? b.region : undefined]],
+  ["POST", /^\/api\/runs\/([a-z0-9]+)\/requote$/, "requote", (b, m) => [m[1], typeof b.region === "string" ? b.region : undefined, typeof b.market === "string" ? b.market : undefined]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/stop$/, "stop", (b, m) => [m[1]]],
   ["POST", /^\/api\/check$/, "setupCheck", () => []],
   ["POST", /^\/api\/board$/, "priceBoard", () => []],

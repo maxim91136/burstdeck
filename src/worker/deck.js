@@ -8,7 +8,8 @@
 //       └─24 h───▶ expired
 // "ending" and "stopping" exist because a server needs a minute to save and shut down (Pitfall 10):
 // the panel never shows "finished" while the server still exists.
-import { getType, quote, approvalTerms, TYPE_NAMES, rankPerCore } from "../shared/catalog.js";
+import { getType, quote, approvalTerms, TYPE_NAMES, rankPerCore, MARKETS } from "../shared/catalog.js";
+import { DEFAULT_REGIONS } from "../../infra/constants.js";
 import { checkRecipe, normalizeRecipe } from "../shared/recipe.js";
 import { renderUserData, BUCKET, REGION } from "../shared/userdata.js";
 import * as aws from "./aws.js";
@@ -338,6 +339,10 @@ export class Deck {
     run.quote = pick.q;
     run.maxCents = pick.q.maxCents;
     run.spotMaxUsdPerHour = run.market === "spot" ? pick.compute.usdPerHour : "";
+    // The other market in the same region, so the person can compare and switch with one tap.
+    const other = run.market === "spot" ? "on-demand" : "spot";
+    const alt = await this.regionQuote(s, { ...run, market: other }, pick.region, c).catch(() => ({}));
+    run.alt = alt.q ? { market: other, maxCents: alt.q.maxCents, asOf: alt.q.asOf } : null;
     run.options = full.map((o) => ({ region: o.region, maxCents: o.q.maxCents, asOf: o.q.asOf, ...(o.blocked && { blocked: o.blocked }) }));
     // Regions that were not priced in full: their lower bound is already above the pick.
     run.dearer = queue.map((o) => ({ region: o.region, fromCents: o.q.maxCents }));
@@ -347,10 +352,14 @@ export class Deck {
     run.terms = approvalTerms(run);
   }
 
-  async requote(runId, region) {
+  async requote(runId, region, market) {
     const s = await this.load();
     const run = s.runs[runId];
     if (!run || run.state !== "requested") throw new DeckError(409, "Only a waiting request can get a new quote.");
+    if (market !== undefined) {
+      if (!MARKETS.includes(market)) throw new DeckError(400, `market: one of ${MARKETS.join(", ")}.`);
+      run.market = market;
+    }
     await this.fillQuote(s, run, { region: region || run.pinnedRegion || undefined });
     event(run, run.quotedAt, "requoted", `Max ${fmtCents(run.maxCents)} in ${run.region}, prices as of ${run.quote.asOf}`);
     await this.save(s);
@@ -540,7 +549,15 @@ export class Deck {
       const all = await this.cachedPrice(s, `od:${type}`, 24 * 3600_000, () => prices.onDemandByRegion(this.ctx, c, type));
       const best = s.config.regions.map((region) => ({ region, p: all?.byRegion?.[region] })).filter((x) => x.p)
         .sort((a, b) => Number(a.p.usdPerHour) - Number(b.p.usdPerHour))[0];
-      if (best) offers.push({ type, region: best.region, usdPerHour: best.p.usdPerHour, at: best.p.at });
+      // The same list also shows what the type costs in the standard regions this stack does not allow,
+      // so the person can see whether widening the regions would pay off.
+      const anywhere = DEFAULT_REGIONS.map((region) => ({ region, p: all?.byRegion?.[region] })).filter((x) => x.p)
+        .sort((a, b) => Number(a.p.usdPerHour) - Number(b.p.usdPerHour))[0];
+      if (best) offers.push({
+        type, region: best.region, usdPerHour: best.p.usdPerHour, at: best.p.at,
+        ...(anywhere && !s.config.regions.includes(anywhere.region) && Number(anywhere.p.usdPerHour) < Number(best.p.usdPerHour)
+          ? { elsewhere: { region: anywhere.region, usdPerHour: anywhere.p.usdPerHour } } : {}),
+      });
     }
     s.cache.board = { market: "on-demand", regions: s.config.regions, at: this.ctx.now().toISOString(), ranked: rankPerCore(offers) };
     await this.save(s);
