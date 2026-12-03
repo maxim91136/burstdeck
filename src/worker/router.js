@@ -22,6 +22,8 @@ const ROUTES = [
   ["POST", /^\/api\/check$/, "setupCheck", () => []],
   ["POST", /^\/api\/board$/, "priceBoard", () => []],
   ["POST", /^\/api\/spend$/, "spend", (b) => [{ force: b.force === true }]],
+  ["POST", /^\/api\/inspect$/, "inspect", (b) => [b.repo]],
+  ["POST", /^\/api\/runs\/([a-z0-9]+)\/result$/, "resultLink", (b, m) => [m[1], b.file]],
 ];
 
 /** deck: { invoke(method, ...args) -> {ok, value} | {ok:false, status, message, extra} } */

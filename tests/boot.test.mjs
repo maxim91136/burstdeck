@@ -153,3 +153,12 @@ test("user data stays under 16 KB even with the longest allowed commands", () =>
   assert.ok(u.length <= 16 * 1024, String(u.length));
   assert.ok(!u.includes("__SPEC__") && !u.includes("__MINUTES__"));
 });
+
+test('outputs "**" saves exactly what the job created or changed, nothing from the repository itself', () => {
+  const s = sandbox({
+    files: { "data/input.csv": "1,2,3\n", "keep.txt": "old\n", "job.sh": "sleep 1\nmkdir -p out\necho done > out/result.txt\necho new >> keep.txt\n" },
+    recipe: { run: "bash job.sh", outputs: ["**"] },
+  });
+  assert.equal(s.status.phase, "done", s.log);
+  assert.deepEqual(tarList(s.results), ["keep.txt", "out/result.txt"]);
+});

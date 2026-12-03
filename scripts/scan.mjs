@@ -13,6 +13,8 @@ const SKIP_EXT = /\.(png|jpg|jpeg|gif|webp|ico|woff2?|ttf|otf|mp4|webm|m4a|mp3)$
 export const ALLOWED = new Map([
   ["099720109477", "Canonical's public AWS account (owner of the official Ubuntu images)"],
   ["AKIDEXAMPLE", "AWS documentation example key used in the SigV4 test vectors"],
+  ["AKIAIOSFODNN7EXAMPLE", "AWS documentation example key used in the S3 presigned URL example"],
+  ["wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "AWS documentation example secret used in the S3 presigned URL example"],
   ["wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "AWS documentation example secret used in the SigV4 test vectors"],
   ["noreply@anthropic.com", "commit co-author address, not personal"],
   ["123456789012", "AWS documentation placeholder account"],

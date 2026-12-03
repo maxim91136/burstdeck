@@ -193,6 +193,15 @@ export async function monthCost(ctx, creds) {
   return amount === undefined ? null : { usd: amount, from: start, at: now.toISOString(), estimated: d.ResultsByTime[0].Estimated === true };
 }
 
+export async function s3Exists(ctx, creds, region, bucket, key) {
+  const url = `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const { headers } = await sign({ method: "HEAD", url, region, service: "s3", credentials: creds, now: ctx.now() });
+  const r = await ctx.fetch(url, { method: "HEAD", headers });
+  if (r.status === 404 || r.status === 403) return false;
+  if (!r.ok) throw new AwsError("s3", `HTTP${r.status}`, "", r.status);
+  return true;
+}
+
 export async function s3Get(ctx, creds, region, bucket, key) {
   const url = `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}`;
   const { headers } = await sign({ method: "GET", url, region, service: "s3", credentials: creds, now: ctx.now() });

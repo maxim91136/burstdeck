@@ -333,3 +333,39 @@ test("the default fetch works when called as a method (Workers throws 'Illegal i
     assert.ok(seenThis === undefined || seenThis === globalThis, "fetch must not be bound to the ctx object");
   } finally { globalThis.fetch = original; }
 });
+
+test("a recipe from a repository: current commit and sensible suggestions, no key needed", async () => {
+  const { deck, aws } = await setup();
+  const r = await deck.inspect("https://github.com/octo/stats");
+  assert.equal(r.commit, "a".repeat(40));
+  assert.equal(r.branch, "main");
+  assert.deepEqual(r.files.sort(), ["main.py", "requirements.txt"]);
+  assert.match(r.setup, /pip3 install --break-system-packages -r requirements.txt/);
+  assert.equal(r.run, "python3 main.py");
+  assert.equal(r.name, "stats");
+  await rejects(deck.inspect("https://github.com/octo/secret"), 400, /not public/);
+  await rejects(deck.inspect("http://github.com/octo/stats"), 400, /public https Git address/);
+  aws.repos["/team/tool"] = { head: "b".repeat(40), branch: "trunk", files: [] };
+  const other = await deck.inspect("https://git.example.org/team/tool.git");
+  assert.equal(other.commit, "b".repeat(40));
+  assert.deepEqual(other.files, [], "outside GitHub: commit only, no guessing");
+  // what inspect suggests is a valid recipe right away
+  const saved = await deck.saveRecipe({ ...RECIPE_EXAMPLE, id: "stats", name: r.name, repo: r.repo, commit: r.commit, setup: r.setup, run: r.run, outputs: ["**"] });
+  assert.equal(saved.commit, r.commit);
+});
+
+test("results and log: a 5-minute download link, only for files that exist", async () => {
+  const { deck, aws } = await setup();
+  const run = await deck.request("hello");
+  await deck.approve(run.id, run.terms);
+  await rejects(deck.resultLink(run.id, "results"), 404, /saved no result files/);
+  aws.s3.set(`bd-results/runs/${run.id}/results.tar.gz`, "tar");
+  const link = await deck.resultLink(run.id, "results");
+  const u = new URL(link.url);
+  assert.equal(u.hostname, "bd-results.s3.eu-north-1.amazonaws.com");
+  assert.equal(u.pathname, `/runs/${run.id}/results.tar.gz`);
+  assert.equal(u.searchParams.get("X-Amz-Expires"), "300");
+  assert.ok(u.searchParams.get("X-Amz-Security-Token"), "temporary credentials only");
+  await rejects(deck.resultLink(run.id, "../../etc"), 400);
+  await rejects(deck.resultLink("nope", "log"), 404);
+});

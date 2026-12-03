@@ -4,6 +4,7 @@
 import { SAMPLE } from "./sample.js";
 import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
+import { TYPES, LIMITS } from "./catalog.generated.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
@@ -36,7 +37,7 @@ const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
 const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
-const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
+const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${r.quote?.cores === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
 
 function toast(text, tone = "") {
   const t = $("#toast");
@@ -251,10 +252,96 @@ function running(r) {
 }
 
 function recipes(s) {
-  if (!s.recipes.length) return `<p class="quiet-empty well">${T.noRecipes}</p>`;
-  return `<ul class="rows well">${s.recipes.map((r) => `
-    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(r.type)}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
-      <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>`;
+  const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
+    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
+      <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
+  return list + recipeForm();
+}
+
+// ---------- a recipe in one go: paste a link, check, adjust, save ----------
+const FAMILIES = [["c7a", "normal"], ["m7a", "more"], ["r7a", "lots"]];
+const CORE_CHOICES = [2, 8, 32, 64, 192];
+const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
+let draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
+
+/** The smallest catalog server of the chosen kind with at least the chosen number of cores. */
+function pickType(cores, mem) {
+  const fam = FAMILIES.find(([, m]) => m === mem)[0];
+  const list = TYPES.filter((t) => t.type.startsWith(fam + ".") && !t.type.includes("metal")).sort((a, b) => a.vcpu - b.vcpu);
+  return list.find((t) => t.vcpu >= cores) || list.at(-1);
+}
+function serverWords(type) {
+  const t = TYPES.find((x) => x.type === type);
+  return t ? T.serverSize(t.vcpu, t.memGiB, type) : type;
+}
+
+function chips(name, values, current, label) {
+  return `<span class="chips" role="radiogroup" aria-label="${esc(label)}">${values.map(([v, text]) =>
+    `<button type="button" class="chip" role="radio" aria-checked="${String(v) === String(current)}" data-act="draft" data-field="${name}" data-value="${esc(v)}">${esc(text)}</button>`).join("")}</span>`;
+}
+
+function recipeForm() {
+  const d = draft;
+  const t = pickType(d.cores, d.mem);
+  const key = "form";
+  const checked = d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
+  return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
+    <summary><span class="rf-plus" aria-hidden="true">+</span>${T.newRecipe}</summary>
+    <form id="recipe-form" novalidate>
+      <label class="rf-field"><span class="rf-label">${T.repoLabel}</span>
+        <span class="rf-row"><input id="rf-repo" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/…" value="${esc(d.repo || "")}">
+        <button type="button" class="key light" data-act="inspect">${T.checkRepo}</button></span>
+        <span class="rf-hint">${T.repoHint}</span></label>
+      ${checked}
+      <fieldset class="rf-rest" ${d.commit ? "" : "disabled"}>
+        <label class="rf-field"><span class="rf-label">${T.nameLabel}</span><input id="rf-name" maxlength="80" value="${esc(d.name || "")}"></label>
+        <label class="rf-field"><span class="rf-label">${T.runLabel}</span><input id="rf-run" spellcheck="false" value="${esc(d.run || "")}" placeholder="python3 main.py"><span class="rf-hint">${T.runHint}</span></label>
+        <label class="rf-field"><span class="rf-label">${T.setupLabel}</span><input id="rf-setup" spellcheck="false" value="${esc(d.setup || "")}"><span class="rf-hint">${T.setupHint}</span></label>
+        <div class="rf-field"><span class="rf-label">${T.sizeLabel}</span>
+          ${chips("cores", CORE_CHOICES.map((c) => [c, T.coresN(c)]), d.cores, T.sizeLabel)}
+          ${chips("mem", FAMILIES.map(([, m]) => [m, T.mem[m]]), d.mem, T.memLabel)}
+          <span class="rf-hint">${esc(T.serverPicked(serverWords(t.type)))}</span></div>
+        <div class="rf-field"><span class="rf-label">${T.hoursLabel}</span>
+          ${chips("hours", HOUR_CHOICES.map((h) => [h, T.hoursN(h)]), d.hours, T.hoursLabel)}
+          <span class="rf-hint">${T.hoursHint}</span></div>
+        <label class="rf-check"><input type="checkbox" id="rf-spot" ${d.spot ? "checked" : ""}><span>${T.spotLabel}</span></label>
+        <details class="rf-more"><summary>${T.advanced}</summary>
+          <div class="rf-field"><span class="rf-label">${T.outputsLabel}</span>
+            ${chips("outputs", [["all", T.outputsAll], ["custom", T.outputsCustom]], d.outputs, T.outputsLabel)}
+            ${d.outputs === "custom" ? `<textarea id="rf-outputs" spellcheck="false" placeholder="results/**">${esc(d.patterns || "")}</textarea>` : ""}</div>
+          <label class="rf-field"><span class="rf-label">${T.workdirLabel}</span><input id="rf-workdir" spellcheck="false" value="${esc(d.workdir || ".")}"></label>
+          <label class="rf-field"><span class="rf-label">${T.progressLabel}</span><input id="rf-progress" spellcheck="false" value="${esc(d.progressFile || "")}" placeholder="progress.txt"></label>
+          <label class="rf-field"><span class="rf-label">${T.diskLabel}</span><input id="rf-disk" type="number" min="${LIMITS.minDiskGiB}" max="${LIMITS.maxDiskGiB}" value="${d.diskGiB || 16}"></label>
+        </details>
+        <button type="button" class="key light rf-save" data-act="save-recipe">${T.saveRecipe}</button>
+      </fieldset>
+    </form>
+  </details>`;
+}
+
+/** Keeps what the person typed across re-renders. */
+function readDraft() {
+  const v = (id) => $(id)?.value;
+  if (!$("#recipe-form")) return;
+  Object.assign(draft, {
+    repo: v("#rf-repo")?.trim(), name: v("#rf-name"), run: v("#rf-run"), setup: v("#rf-setup"),
+    workdir: v("#rf-workdir"), progressFile: v("#rf-progress"), diskGiB: Number(v("#rf-disk")) || draft.diskGiB,
+    spot: $("#rf-spot")?.checked ?? draft.spot, patterns: v("#rf-outputs") ?? draft.patterns,
+  });
+}
+
+const slug = (n) => (n || "rezept").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
+
+function recipeFromDraft() {
+  const d = draft;
+  const id = [slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
+  return {
+    id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
+    workdir: (d.workdir || ".").trim() || ".",
+    outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
+    ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
+    type: pickType(d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
+  };
 }
 
 function board(s) {
@@ -271,7 +358,8 @@ function board(s) {
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
   return `<ul class="rows well">${runs.slice(0, 12).map((r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
-      <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span></li>`).join("")}</ul>`;
+      <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
+      ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`).join("")}</ul>`;
 }
 
 function how(openIt) {
@@ -406,6 +494,12 @@ main.addEventListener("click", async (e) => {
     try { localStorage.setItem("burstdeck-skin", skin); } catch { /* storage may be blocked */ }
     render(); loadFilm(); switchSound(); main.querySelector(`[data-act=skin][data-skin=${skin}]`)?.focus(); return;
   }
+  if (b.dataset.act === "draft") {
+    readDraft();
+    const v = b.dataset.value;
+    draft[b.dataset.field] = /^\d+$/.test(v) ? Number(v) : v;
+    render(); main.querySelector(`[data-act=draft][data-field=${b.dataset.field}][data-value="${v}"]`)?.focus(); return;
+  }
   const id = b.dataset.id;
   b.disabled = true;
   try {
@@ -419,6 +513,30 @@ main.addEventListener("click", async (e) => {
       case "spend": await api("spend", {}); break;
       case "copy": await navigator.clipboard.writeText(b.dataset.text); toast(T.copied); b.disabled = false; return;
       case "connect": await api("connect", { connection: $("#connection").value }); toast(T.connected); break;
+      case "inspect": {
+        readDraft();
+        const r = await api("inspect", { repo: draft.repo });
+        Object.assign(draft, { repo: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
+        open.set("form", true); render();
+        toast(r.run ? T.repoReady : T.repoReadyNoRun);
+        $(r.run ? "#rf-name" : "#rf-run")?.focus();
+        return;
+      }
+      case "save-recipe": {
+        readDraft();
+        if (!draft.run?.trim()) { toast(T.runMissing, "fault"); b.disabled = false; $("#rf-run")?.focus(); return; }
+        await api("recipes", recipeFromDraft());
+        draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
+        open.set("form", false); open.set("recipes", true);
+        toast(T.recipeSaved);
+        break;
+      }
+      case "result": {
+        const r = await api(`runs/${id}/result`, { file: b.dataset.file });
+        if (r.url) window.open(r.url, "_blank", "noopener"); else toast(T.notInPreview);
+        b.disabled = false;
+        return;
+      }
       case "check": {
         const r = await api("check", {});
         const label = (id) => { const [k, r] = id.split(":"); return `${T.checks[k] || k}${r ? ` ${place(r)}` : ""}`; };
@@ -435,8 +553,10 @@ main.addEventListener("click", async (e) => {
 });
 
 async function refresh() {
-  // Do not redraw under a finger that is lifting the cover or holding the button.
+  // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
+  if (document.activeElement?.closest?.("#recipe-form")) return;
+  readDraft();
   try {
     state = await api("state");
     render();
@@ -526,6 +646,8 @@ let previewRegion = null;
 function previewApi(path, body) {
   if (path.endsWith("/requote") && body?.region) previewRegion = body.region;
   if (path === "state") return SAMPLE(new Date(), lang, previewRegion);
+  if (path === "inspect") return { repo: body.repo || "https://github.com/example/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", branch: "main", name: "sim", files: ["requirements.txt", "main.py"], setup: "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt", run: "python3 main.py" };
+  if (path.endsWith("/result")) return {};
   if (path.endsWith("/approve")) return { state: "starting" };
   return {};
 }

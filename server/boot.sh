@@ -67,13 +67,25 @@ print(json.dumps({"runId": a[0], "phase": a[1], "exitCode": int(a[2]) if a[2] el
 save() {
   # Results first, then status: the panel never shows "done" before the results are there.
   if [ -d "repo/$WORKDIR" ] && [ -s outputs.txt ]; then
-    ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" > "$HOME_DIR/files.txt" <<'PY'
+    ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" "$HOME_DIR/.run-started" > "$HOME_DIR/files.txt" <<'PY'
 import glob, os, sys
 seen = set()
+def add(p):
+    if os.path.isfile(p) and not os.path.islink(p) and p not in seen:
+        seen.add(p); print(p)
+since = os.path.getmtime(sys.argv[2]) if os.path.exists(sys.argv[2]) else None
 for pattern in open(sys.argv[1]).read().split("\n"):
+    if pattern == "**":
+        # "**" alone means: everything the job created or changed (newer than its start), .git left out.
+        if since is None: continue
+        for root, dirs, files in os.walk("."):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for f in files:
+                p = os.path.normpath(os.path.join(root, f))
+                if not os.path.islink(p) and os.path.getmtime(p) > since: add(p)
+        continue
     for p in glob.glob(pattern, recursive=True) if pattern else []:
-        if os.path.isfile(p) and not os.path.islink(p) and p not in seen:
-            seen.add(p); print(p)
+        add(p)
 PY
     )
     if [ -s files.txt ]; then
@@ -131,6 +143,7 @@ fi
 
 # --- the job ----------------------------------------------------------------------------------------
 PHASE=running; save
+touch "$HOME_DIR/.run-started"
 cp run.sh "$RUNNER_HOME/.burstdeck-run.sh" && chown runner:runner "$RUNNER_HOME/.burstdeck-run.sh" || finish failed "" "could not hand the job to the job user"
 as_runner "cd '$HOME_DIR/repo/$WORKDIR' && exec bash '$RUNNER_HOME/.burstdeck-run.sh'" &
 JOB=$!

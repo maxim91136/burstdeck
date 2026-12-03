@@ -1,7 +1,7 @@
 // Signature Version 4 against the worked examples published by AWS (example key AKIDEXAMPLE).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sign, signingKey, sha256Hex } from "../src/worker/sigv4.js";
+import { sign, signingKey, sha256Hex, presignGet } from "../src/worker/sigv4.js";
 
 const credentials = { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY" };
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -33,4 +33,13 @@ test("session token is signed along", async () => {
   const s = await sign({ method: "POST", url: "https://ec2.eu-north-1.amazonaws.com/", body: "Action=DescribeInstances", region: "eu-north-1", service: "ec2", credentials: { ...credentials, sessionToken: "tok" } });
   assert.match(s.headers.authorization, /SignedHeaders=host;x-amz-date;x-amz-security-token,/);
   assert.equal(s.headers["x-amz-security-token"], "tok");
+});
+
+test("presigned GET matches the S3 documentation example", async () => {
+  const url = await presignGet({
+    url: "https://examplebucket.s3.amazonaws.com/test.txt", region: "us-east-1", expires: 86400,
+    credentials: { accessKeyId: "AKIAIOSFODNN7EXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" },
+    now: new Date("2013-05-24T00:00:00Z"),
+  });
+  assert.match(url, /X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404$/);
 });

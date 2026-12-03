@@ -14,6 +14,8 @@ import { renderUserData, BUCKET, REGION } from "../shared/userdata.js";
 import * as aws from "./aws.js";
 import * as prices from "./prices.js";
 import { createKey, mintToken, discovery, jwks } from "./oidc.js";
+import { presignGet } from "./sigv4.js";
+import { inspectRepo, RepoError } from "./repo.js";
 
 export class DeckError extends Error {
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
@@ -145,10 +147,10 @@ export class Deck {
   async jwks() { return jwks(await this.key()); }
 
   // ---- credentials ------------------------------------------------------------------------------------
-  async credsFor(config, kind, tags = {}) {
+  async credsFor(config, kind, tags = {}, { minValidMs = 60_000 } = {}) {
     const cacheKey = kind === "control" ? "control" : null;
     const c = cacheKey && this.creds.get(cacheKey);
-    if (c && Date.parse(c.expiration) - this.ctx.now().getTime() > 60_000) return c;
+    if (c && Date.parse(c.expiration) - this.ctx.now().getTime() > minValidMs) return c;
     const token = await mintToken(await this.key(), { issuer: this.issuer, kind, ...tags, now: this.ctx.now() });
     const creds = await aws.assumeRole(this.ctx, {
       region: config.region, roleArn: kind === "start" ? config.start : config.control, token,
@@ -503,6 +505,28 @@ export class Deck {
     }
     await this.save(s);
     return { actions, at: iso };
+  }
+
+  // ---- recipes from a repository, results to the person --------------------------------------------------------
+  /** Reads a public repository: current commit and suggestions for install and run. Changes nothing. */
+  async inspect(repo) {
+    try { return await inspectRepo(this.ctx.fetch, String(repo || "").trim()); }
+    catch (e) { if (e instanceof RepoError) throw new DeckError(400, e.message); throw e; }
+  }
+
+  /** A link that downloads one file of a run for 5 minutes, without any key in the browser. */
+  async resultLink(runId, file) {
+    const s = await this.load();
+    const run = s.runs[runId];
+    if (!run) throw new DeckError(404, "No such run.");
+    const name = { results: "results.tar.gz", log: "log.txt" }[file];
+    if (!name) throw new DeckError(400, "Ask for results or log.");
+    const c = await this.credsFor(s.config, "control", {}, { minValidMs: 6 * 60_000 });
+    const key = `runs/${run.id}/${name}`;
+    if (!(await aws.s3Exists(this.ctx, c, s.config.region, s.config.bucket, key)))
+      throw new DeckError(404, file === "results" ? "This run saved no result files. Its log shows why." : "There is no log for this run (yet).");
+    const url = await presignGet({ url: `https://${s.config.bucket}.s3.${s.config.region}.amazonaws.com/${key}`, region: s.config.region, credentials: c, now: this.ctx.now(), expires: 300 });
+    return { url, file: name, validSeconds: 300 };
   }
 
   // ---- extras ------------------------------------------------------------------------------------------------

@@ -57,6 +57,8 @@ export class FakeAws {
     this.gp3 = "0.0836";
     this.ipv4 = "0.005";
     this.fail = {}; // action -> {code, message, status}
+    // Public Git repositories: path -> { head, branch, files }
+    this.repos = { "/octo/stats": { head: "a".repeat(40), branch: "main", files: ["requirements.txt", "main.py", "README.md"] } };
     this.seq = 0;
     this.fetch = this.fetch.bind(this);
   }
@@ -87,6 +89,7 @@ export class FakeAws {
     const u = new URL(url);
     const body = typeof init.body === "string" ? init.body : "";
     const host = u.hostname;
+    if (host === "github.com" || host === "raw.githubusercontent.com" || host === "git.example.org") return this.git(u, init);
     if (host.startsWith("sts.")) return this.sts(new URLSearchParams(body));
     const session = this.session(init.headers || {});
     if (!session) return xmlErr(403, "InvalidClientTokenId", "The security token included in the request is invalid.");
@@ -95,7 +98,10 @@ export class FakeAws {
     if (host.startsWith("servicequotas.")) return jsonRes({ Quota: { Value: this.quota[JSON.parse(body).QuotaCode] ?? 0 } });
     if (host.startsWith("ssm.")) return this.ssm(session, { ...JSON.parse(body), region: host.split(".")[1] });
     if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "3.17", Unit: "USD" } }, Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
-    if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) return this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
+    if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) {
+      const r = this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
+      return init.method === "HEAD" ? new Response(null, { status: r.status }) : r;
+    }
     if (host === "iam.amazonaws.com") return this.iam(session, new URLSearchParams(body));
     if (host === "budgets.amazonaws.com") return this.budgets(session, JSON.parse(body), init.headers["x-amz-target"]);
     throw new Error(`fake AWS: unexpected host ${host}`);
@@ -240,6 +246,19 @@ export class FakeAws {
       return jsonRes({ PriceList: [product("Hrs", "0.05", { usagetype: "EUN1-VpcEndpoint-Hours" }), ...(this.ipv4 ? [product("Hrs", this.ipv4, { usagetype: "EUN1-PublicIPv4:InUseAddress" })] : []), product("Hrs", "0.005", { usagetype: "EUN1-PublicIPv4:IdleAddress" })] });
     }
     return jsonRes({ PriceList: [] });
+  }
+
+  git(u, init) {
+    if (u.hostname === "raw.githubusercontent.com") {
+      const [, owner, name, commit, ...file] = u.pathname.split("/");
+      const repo = this.repos[`/${owner}/${name}`];
+      return new Response(null, { status: repo && repo.head === commit && repo.files.includes(file.join("/")) ? 200 : 404 });
+    }
+    const path = u.pathname.replace(/\.git\/info\/refs$/, "");
+    const repo = this.repos[path];
+    if (!repo || u.searchParams.get("service") !== "git-upload-pack") return new Response("not found", { status: 404 });
+    const line = `${repo.head} HEAD\0multi_ack symref=HEAD:refs/heads/${repo.branch} agent=git/2\n`;
+    return new Response(`001e# service=git-upload-pack\n0000${(line.length + 4).toString(16).padStart(4, "0")}${line}0000`, { status: 200 });
   }
 
   ssm(session, req) {

@@ -54,3 +54,27 @@ export async function sign({ method, url, headers = {}, body = "", region, servi
   delete h.host; // fetch sets it
   return { headers: h, canonicalRequest, stringToSign, signature };
 }
+
+/**
+ * A presigned GET URL (query-string authentication): lets a browser download one object for `expires`
+ * seconds without any key. Verified against the example in the S3 documentation (tests/sigv4.test.mjs).
+ */
+export async function presignGet({ url, region, service = "s3", credentials, now = new Date(), expires = 300 }) {
+  const u = new URL(url);
+  const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const date = amzDate.slice(0, 8);
+  const scope = `${date}/${region}/${service}/aws4_request`;
+  const q = {
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${credentials.accessKeyId}/${scope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(expires),
+    "X-Amz-SignedHeaders": "host",
+    ...(credentials.sessionToken && { "X-Amz-Security-Token": credentials.sessionToken }),
+  };
+  const query = Object.entries(q).map(([k, v]) => [uriEncode(k), uriEncode(v)]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join("&");
+  const canonicalRequest = ["GET", u.pathname, query, `host:${u.host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonicalRequest)].join("\n");
+  const signature = hex(await hmac(await signingKey(credentials.secretAccessKey, date, region, service), stringToSign));
+  return `${u.origin}${u.pathname}?${query}&X-Amz-Signature=${signature}`;
+}
