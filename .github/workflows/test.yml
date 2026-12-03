@@ -20,6 +20,6 @@ jobs:
         run: shellcheck -S warning server/boot.sh
       - name: Lint the CloudFormation template
         run: |
-          if [ -f infra/burstdeck.yaml ]; then
-            pipx run --spec cfn-lint==1.61.0 cfn-lint infra/burstdeck.yaml
+          if [ -f infra/burstdeck.json ]; then
+            pipx run --spec cfn-lint==1.61.0 cfn-lint infra/burstdeck.json
           fi

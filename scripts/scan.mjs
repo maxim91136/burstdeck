@@ -16,6 +16,7 @@ export const ALLOWED = new Map([
   ["wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "AWS documentation example secret used in the SigV4 test vectors"],
   ["noreply@anthropic.com", "commit co-author address, not personal"],
   ["123456789012", "AWS documentation placeholder account"],
+  ["111122223333", "AWS documentation placeholder account"],
 ]);
 
 export const RULES = [

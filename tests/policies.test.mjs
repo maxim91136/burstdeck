@@ -1,0 +1,147 @@
+// The permission matrix: what each role must be able to do, and everything it must not.
+// Policies are taken from the generated template itself (infra/burstdeck.json), not from a copy.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { evaluate, evaluateRequest, resolve } from "./helpers/iam.mjs";
+import { TYPE_NAMES } from "../src/shared/catalog.js";
+
+const ACC = "123456789012"; // AWS documentation placeholder
+const R = "eu-north-1";
+const VALUES = {
+  "AWS::Partition": "aws", "AWS::Region": R, "AWS::AccountId": ACC, "AWS::StackName": "bd",
+  "ServerSecurityGroup.GroupId": "sg-0closed", "ServerRole.Arn": `arn:aws:iam::${ACC}:role/bd-server`,
+  "ResultsBucket.Arn": "arn:aws:s3:::bd-results", "StartRole.Arn": `arn:aws:iam::${ACC}:role/bd-start`,
+  PanelUrl: "https://deck.example.com", PanelIdentityProvider: `arn:aws:iam::${ACC}:oidc-provider/deck.example.com`,
+  BudgetDenyPolicy: `arn:aws:iam::${ACC}:policy/bd-budget-stop`,
+};
+const tpl = JSON.parse(readFileSync(new URL("../infra/burstdeck.json", import.meta.url), "utf8"));
+const res = (id) => resolve(tpl.Resources[id].Properties, VALUES);
+const inline = (id) => res(id).Policies.map((p) => p.PolicyDocument);
+const trustOf = (id) => JSON.parse(res(id).AssumeRolePolicyDocument);
+const START = inline("StartRole");
+const CONTROL = inline("ControlRole");
+const SERVER = inline("ServerRole");
+const BUDGET_STOP = res("BudgetDenyPolicy").PolicyDocument;
+
+const ec2 = (r) => `arn:aws:ec2:${R}:${ACC}:${r}`;
+const RUN = "run0001abc";
+
+/** A RunInstances call as the panel makes it, with the session tags from the approved token. */
+function launch(o = {}) {
+  const x = {
+    tokenRun: RUN, tokenType: "c7a.large", type: "c7a.large", runTag: RUN, managed: "true", imds: "required",
+    imageOwner: "099720109477", sg: "sg-0closed", disk: 16, spot: false, ...o,
+  };
+  const reqTags = { ...(x.runTag !== null && { [`aws:RequestTag/burstdeck:run`]: x.runTag }), ...(x.managed !== null && { [`aws:RequestTag/burstdeck:managed`]: x.managed }) };
+  const resources = [
+    { arn: ec2("instance/*"), context: { "ec2:InstanceType": x.type, "ec2:MetadataHttpTokens": x.imds, ...reqTags } },
+    { arn: ec2("volume/*"), context: { "ec2:VolumeSize": x.disk, ...reqTags } },
+    { arn: `arn:aws:ec2:${R}::image/ami-0abc`, context: { "ec2:Owner": x.imageOwner } },
+    { arn: ec2("subnet/subnet-1") }, { arn: ec2("network-interface/*") }, { arn: ec2(`security-group/${x.sg}`) },
+    ...(x.spot ? [{ arn: ec2("spot-instances-request/*"), context: reqTags }] : []),
+  ];
+  const context = {};
+  if (x.tokenRun !== null) context["aws:PrincipalTag/run"] = x.tokenRun;
+  if (x.tokenType !== null) context["aws:PrincipalTag/type"] = x.tokenType;
+  return { action: "ec2:RunInstances", resources, context };
+}
+const may = (policies, req) => evaluateRequest(policies, req).allowed;
+
+test("start role: the approved launch works, on-demand and Spot", () => {
+  assert.equal(may(START, launch()), true, JSON.stringify(evaluateRequest(START, launch()).results));
+  assert.equal(may(START, launch({ spot: true })), true);
+  assert.equal(may(START, launch({ type: "c7g.large", tokenType: "c7g.large", imageOwner: "amazon" })), true, "Canonical images report owner 'amazon'");
+});
+
+test("start role: everything outside the approval is refused", () => {
+  const refused = {
+    "another type than approved": { type: "c7a.48xlarge" },
+    "a type outside the catalog, even if the token says so": { type: "p5.48xlarge", tokenType: "p5.48xlarge" },
+    "no run tag": { runTag: null },
+    "the tag of another run": { runTag: "run0002xyz" },
+    "not marked as Burstdeck": { managed: null },
+    "IMDSv1 allowed": { imds: "optional" },
+    "an image not from Canonical": { imageOwner: "111122223333" },
+    "an open security group": { sg: "sg-0open" },
+    "a disk over the limit": { disk: 1001 },
+    "a token without tags": { tokenRun: null, tokenType: null },
+    "Spot request for another run": { spot: true, runTag: RUN },
+  };
+  for (const [why, o] of Object.entries(refused)) {
+    if (why === "Spot request for another run") {
+      const req = launch({ spot: true });
+      req.resources.at(-1).context = { "aws:RequestTag/burstdeck:run": "run0002xyz" };
+      assert.equal(may(START, req), false, why);
+      continue;
+    }
+    assert.equal(may(START, launch(o)), false, why);
+  }
+});
+
+test("start role: every catalog type can be launched when approved, nothing else", () => {
+  for (const t of TYPE_NAMES) assert.equal(may(START, launch({ type: t, tokenType: t })), true, t);
+});
+
+test("start role: tags only while launching, only the server role handed on", () => {
+  const tag = (createAction) => evaluate(START, { action: "ec2:CreateTags", resource: ec2("instance/i-1"), context: createAction ? { "ec2:CreateAction": createAction } : {} });
+  assert.equal(tag("RunInstances"), "allowed");
+  assert.equal(tag(null), "implicitDeny");
+  assert.equal(tag("CreateVolume"), "implicitDeny");
+  const pass = (role, svc = "ec2.amazonaws.com") => evaluate(START, { action: "iam:PassRole", resource: role, context: { "iam:PassedToService": svc } });
+  assert.equal(pass(VALUES["ServerRole.Arn"]), "allowed");
+  assert.equal(pass(`arn:aws:iam::${ACC}:role/admin`), "implicitDeny");
+  assert.equal(pass(VALUES["ServerRole.Arn"], "lambda.amazonaws.com"), "implicitDeny");
+  for (const a of ["ec2:TerminateInstances", "ec2:ModifyInstanceAttribute", "iam:CreateUser", "s3:GetObject", "ec2:AuthorizeSecurityGroupIngress"])
+    assert.equal(evaluate(START, { action: a, resource: "*" }), "implicitDeny", a);
+});
+
+test("budget stop: once attached, nothing can start", () => {
+  assert.equal(may([...START, BUDGET_STOP], launch()), false);
+  assert.equal(evaluate([...START, BUDGET_STOP], { action: "ec2:RunInstances", resource: ec2("instance/*") }), "explicitDeny");
+});
+
+test("control role: terminates only Burstdeck servers, never starts one", () => {
+  const term = (tags) => evaluate(CONTROL, { action: "ec2:TerminateInstances", resource: ec2("instance/i-1"), context: tags });
+  assert.equal(term({ "ec2:ResourceTag/burstdeck:managed": "true" }), "allowed");
+  assert.equal(term({}), "implicitDeny");
+  assert.equal(term({ "ec2:ResourceTag/burstdeck:managed": "false" }), "implicitDeny");
+  assert.equal(may(CONTROL, launch()), false);
+  for (const a of ["ec2:DescribeInstances", "ec2:DescribeSpotPriceHistory", "pricing:GetProducts", "servicequotas:GetServiceQuota", "ce:GetCostAndUsage"])
+    assert.equal(evaluate(CONTROL, { action: a, resource: "*" }), "allowed", a);
+  assert.equal(evaluate(CONTROL, { action: "s3:GetObject", resource: "arn:aws:s3:::bd-results/runs/x/status.json" }), "allowed");
+  assert.equal(evaluate(CONTROL, { action: "s3:GetObject", resource: "arn:aws:s3:::other-bucket/runs/x" }), "implicitDeny");
+  assert.equal(evaluate(CONTROL, { action: "s3:PutObject", resource: "arn:aws:s3:::bd-results/runs/x" }), "implicitDeny");
+  assert.equal(evaluate(CONTROL, { action: "iam:SimulatePrincipalPolicy", resource: VALUES["StartRole.Arn"] }), "allowed");
+  assert.equal(evaluate(CONTROL, { action: "iam:SimulatePrincipalPolicy", resource: `arn:aws:iam::${ACC}:role/admin` }), "implicitDeny");
+});
+
+test("server role: writes its results, reads and touches nothing else", () => {
+  assert.equal(evaluate(SERVER, { action: "s3:PutObject", resource: "arn:aws:s3:::bd-results/runs/r/results.tar.gz" }), "allowed");
+  assert.equal(evaluate(SERVER, { action: "s3:PutObject", resource: "arn:aws:s3:::bd-results/other" }), "implicitDeny");
+  assert.equal(evaluate(SERVER, { action: "s3:GetObject", resource: "arn:aws:s3:::bd-results/runs/r/x" }), "implicitDeny");
+  assert.equal(evaluate(SERVER, { action: "ec2:RunInstances", resource: "*" }), "implicitDeny");
+});
+
+test("trust: each role accepts only its own token from the panel", () => {
+  const host = "deck.example.com";
+  const assume = (role, ctx, action = "sts:AssumeRoleWithWebIdentity") => {
+    const doc = trustOf(role);
+    assert.equal(doc.Statement[0].Principal.Federated, VALUES.PanelIdentityProvider);
+    return evaluate([{ Statement: doc.Statement.map((s) => ({ ...s, Resource: "*" })) }], { action, resource: "role", context: ctx });
+  };
+  const tok = (sub, aud = "sts.amazonaws.com") => ({ [`${host}:sub`]: sub, [`${host}:aud`]: aud });
+  assert.equal(assume("StartRole", tok("burstdeck:start")), "allowed");
+  assert.equal(assume("StartRole", tok("burstdeck:control")), "implicitDeny");
+  assert.equal(assume("StartRole", tok("burstdeck:start", "other")), "implicitDeny");
+  assert.equal(assume("ControlRole", tok("burstdeck:control")), "allowed");
+  assert.equal(assume("ControlRole", tok("burstdeck:start")), "implicitDeny");
+  assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type"] }, "sts:TagSession"), "allowed");
+  assert.equal(assume("StartRole", { ...tok("burstdeck:start"), "aws:TagKeys": ["run", "type", "admin"] }, "sts:TagSession"), "implicitDeny");
+  assert.equal(assume("ControlRole", { ...tok("burstdeck:control"), "aws:TagKeys": ["run"] }, "sts:TagSession"), "implicitDeny");
+});
+
+test("the evaluator refuses constructs it does not understand", () => {
+  assert.throws(() => evaluate([{ Statement: [{ Effect: "Allow", Action: "*", Resource: "*", Condition: { DateGreaterThan: { "aws:CurrentTime": "x" } } }] }], { action: "a", resource: "r" }));
+  assert.throws(() => evaluate([{ Statement: [{ Effect: "Allow", NotAction: "x", Resource: "*" }] }], { action: "a", resource: "r" }));
+});
