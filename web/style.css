@@ -64,7 +64,7 @@ a { color: var(--text); text-underline-offset: 3px; }
 @media (min-width: 900px) { .window { border-radius: 18px; margin: 1.25rem 1.25rem 0; } }
 .lab { display: block; width: 100%; height: auto; aspect-ratio: 400 / 170; max-height: 190px; }
 @media (min-width: 900px) { .lab { aspect-ratio: 980 / 170; max-height: none; } }
-.lab-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.lab-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; transition: opacity 600ms linear; }
 .window.has-film .lab { visibility: hidden; }
 .sound {
   position: absolute; z-index: 4; right: 0.75rem; top: 0.625rem; display: flex; align-items: center; gap: 0.375rem;
@@ -187,41 +187,82 @@ details[open] > summary .lever::after { transform: rotate(35deg); }
 .ticket-more dd { margin: 0; overflow-wrap: anywhere; }
 .ticket-note { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--amber); }
 
-/* The red button under a safety cover. Lift the cover, then hold the button for one second. */
-.arm { display: grid; justify-items: center; align-content: start; gap: 0.5rem; width: 116px; }
+/* The red button under a safety cover. Lift the cover, then hold the button for one second.
+   Built like the real part: an anodised plate with four screws, a knurled steel bezel with a light ring,
+   a glossy domed cap, and a hinged cover of tinted polycarbonate. */
+.arm { display: grid; justify-items: center; align-content: start; gap: 0.5rem; width: 124px; }
 .housing {
-  position: relative; width: 108px; height: 108px; border-radius: 14px;
-  background: linear-gradient(180deg, #2a2f2e, #161a19); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 3px 0 #0d100f;
-  display: grid; place-items: center; perspective: 320px;
+  --held: 0;
+  position: relative; width: 120px; height: 120px; border-radius: 12px; perspective: 420px;
+  display: grid; place-items: center;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, #3a4140, #1d2221 60%, #151918);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 3px rgba(0, 0, 0, 0.6), 0 4px 0 #0b0e0d, 0 10px 18px -6px rgba(0, 0, 0, 0.7);
+}
+.screw {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #c7d0cd, #6b7774 55%, #2d3533);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.screw::after { content: ""; position: absolute; left: 1px; right: 1px; top: 3.5px; height: 1px; background: rgba(0, 0, 0, 0.55); transform: rotate(35deg); }
+.s1 { left: 7px; top: 7px; } .s2 { right: 7px; top: 7px; } .s3 { left: 7px; bottom: 7px; } .s4 { right: 7px; bottom: 7px; }
+.bezel { /* knurled steel ring; its inner groove lights up amber while you hold */
+  position: relative; width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center;
+  background:
+    repeating-conic-gradient(rgba(0, 0, 0, 0.35) 0 2deg, rgba(255, 255, 255, 0.08) 2deg 4deg),
+    conic-gradient(from 200deg, #8b9592, #e2e8e6, #7d8784, #c4ccc9, #6e7875, #d8dedc, #8b9592);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.bezel::before { /* the light groove */
+  content: ""; position: absolute; inset: 7px; border-radius: 50%;
+  background: conic-gradient(var(--amber) calc(var(--held) * 360deg), #2a1d07 0);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8);
+  filter: drop-shadow(0 0 calc(var(--held) * 8px) rgba(255, 176, 0, 0.9));
 }
 .redbutton {
-  --held: 0;
-  width: 68px; height: 68px; border-radius: 50%; border: 0; padding: 0; position: relative;
-  background: radial-gradient(circle at 40% 32%, #ff8a7a 0 8%, #f0473c 22%, #b81e17 70%, #7e110c);
-  box-shadow: 0 6px 0 #5c0b07, 0 9px 14px rgba(0, 0, 0, 0.6), 0 0 0 4px #0c0f0e, 0 0 0 6px #3b403e;
+  position: relative; z-index: 1; width: 62px; height: 62px; border-radius: 50%; border: 0; padding: 0;
+  background: radial-gradient(circle at 50% 120%, #4a0604 10%, transparent 60%), radial-gradient(circle at 45% 30%, #ff6a5c, #e3251a 45%, #a50f09 78%, #5e0703);
+  box-shadow: 0 5px 0 #4a0806, 0 7px 10px rgba(0, 0, 0, 0.65), inset 0 -4px 6px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(255, 200, 190, 0.35);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  transition: transform 80ms, box-shadow 80ms;
+  transition: transform 70ms ease-out, box-shadow 70ms ease-out;
 }
-.redbutton::after { /* the ring of light that fills while you hold */
-  content: ""; position: absolute; inset: -14px; border-radius: 50%;
-  background: conic-gradient(var(--amber) calc(var(--held) * 360deg), rgba(255, 176, 0, 0.12) 0);
-  -webkit-mask: radial-gradient(circle, transparent 44px, #000 45px, #000 48px, transparent 49px);
-          mask: radial-gradient(circle, transparent 44px, #000 45px, #000 48px, transparent 49px);
+.redbutton .dome { /* specular highlight on the cap */
+  position: absolute; left: 16%; top: 9%; width: 62%; height: 38%; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.08) 70%, transparent 72%);
+  pointer-events: none;
 }
-.redbutton[data-pressed] { transform: translateY(4px); box-shadow: 0 2px 0 #5c0b07, 0 3px 6px rgba(0, 0, 0, 0.6), 0 0 0 4px #0c0f0e, 0 0 0 6px #3b403e; }
-.redbutton:disabled { filter: grayscale(0.8) brightness(0.6); cursor: not-allowed; }
-.cover {
-  position: absolute; inset: 5px; border-radius: 12px; border: 0; z-index: 2;
+.housing[data-armed] .redbutton { animation: ready 1.8s ease-in-out infinite; }
+@keyframes ready {
+  50% { box-shadow: 0 5px 0 #4a0806, 0 7px 10px rgba(0, 0, 0, 0.65), 0 0 22px 4px rgba(255, 60, 40, 0.55), inset 0 -4px 6px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(255, 200, 190, 0.35); }
+}
+.housing[data-pressed] .redbutton { transform: translateY(4px); box-shadow: 0 1px 0 #4a0806, 0 2px 4px rgba(0, 0, 0, 0.6), inset 0 -2px 5px rgba(0, 0, 0, 0.45), inset 0 2px 2px rgba(255, 200, 190, 0.25); animation: none; }
+.housing[data-done] .redbutton { animation: none; filter: brightness(1.2); }
+.redbutton:disabled { filter: grayscale(0.85) brightness(0.55); cursor: not-allowed; }
+
+.cover { /* tinted polycarbonate on a steel hinge */
+  position: absolute; inset: 10px 10px 14px; z-index: 2; border: 0; padding: 0; border-radius: 10px 10px 14px 14px;
   background:
-    repeating-linear-gradient(-45deg, rgba(242, 194, 0, 0.9) 0 7px, rgba(17, 17, 17, 0.9) 7px 14px) top / 100% 13px no-repeat,
-    linear-gradient(160deg, rgba(255, 110, 90, 0.5), rgba(150, 20, 15, 0.72));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.12);
-  -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px);
-  transform-origin: top center; transition: transform 260ms cubic-bezier(.3, 1.4, .5, 1);
-  display: grid; place-items: end center; padding-bottom: 0.5rem;
-  font-size: 0.75rem; font-weight: 750; font-stretch: 80%; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+    linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.28) 24%, rgba(255, 255, 255, 0.06) 34%, transparent 38%),
+    linear-gradient(180deg, rgba(255, 90, 70, 0.42), rgba(170, 20, 12, 0.62));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 210, 200, 0.35), inset 0 -6px 10px rgba(90, 0, 0, 0.35), 0 6px 10px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(1.2px) saturate(1.3); backdrop-filter: blur(1.2px) saturate(1.3);
+  transform-origin: 50% 2px; transition: transform 280ms cubic-bezier(.25, 1.5, .5, 1);
+  display: flex; align-items: flex-end; justify-content: center;
 }
-.housing[data-armed] .cover { transform: rotateX(-116deg); pointer-events: none; }
+.hinge {
+  position: absolute; left: 14px; right: 14px; top: -4px; height: 8px; border-radius: 4px;
+  background: linear-gradient(180deg, #e6ece9, #7a8582 55%, #3f4846);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.cover-tab {
+  margin-bottom: -6px; padding: 3px 9px 4px; border-radius: 4px 4px 6px 6px;
+  background: repeating-linear-gradient(-45deg, var(--hazard) 0 5px, #161616 5px 10px);
+  font-size: 0; /* the visible label is the stripe tab; the button carries the accessible name */
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+.cover-tab::after { content: ""; display: block; width: 26px; height: 3px; }
+.housing[data-armed] .cover { transform: rotateX(-112deg); pointer-events: none; }
 .arm-label { font-size: 0.75rem; font-stretch: 72%; color: var(--text-dim); text-align: center; line-height: 1.25; min-height: 2.5em; margin: 0; }
 .reject { border: 0; background: #1b2220; color: var(--text-dim); border-radius: 5px; padding: 0.375rem 0.75rem; font-size: 0.8125rem; font-stretch: 80%; box-shadow: 0 2px 0 #0b0f0e; }
 
@@ -273,6 +314,11 @@ details[open] > summary .lever::after { transform: rotate(35deg); }
 .how { margin: 0; padding: 0.375rem 0.875rem 0.375rem 2.25rem; font-size: 0.875rem; font-stretch: 86%; }
 .how li { padding: 0.25rem 0; max-width: 70ch; }
 
+/* ---------- language switch: two keys on the console ---------- */
+.langs { display: inline-flex; border-radius: 5px; overflow: hidden; box-shadow: 0 2px 0 #0b0f0e; }
+.lang { border: 0; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-weight: 750; font-stretch: 85%; background: #1b2220; color: var(--text-dim); }
+.lang[aria-pressed="true"] { background: var(--plate); color: var(--engrave); }
+
 /* ---------- account strip ---------- */
 .strip { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.875rem 0.5rem 1.25rem; }
 .strip .region { font-size: 0.8125rem; font-stretch: 80%; color: var(--text-dim); }
@@ -310,5 +356,6 @@ details[open] > summary .lever::after { transform: rotate(35deg); }
 
 @media (prefers-reduced-motion: reduce) {
   .lab .busy .led, .lamp[data-on="red"], .ledbar i.now { animation: none; }
-  .cover, .lever::after, .redbutton { transition: none; }
+  .cover, .lever::after, .redbutton, .lab-film { transition: none; }
+  .housing[data-armed] .redbutton { animation: none; }
 }
