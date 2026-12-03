@@ -1,0 +1,46 @@
+// Sample state for the design preview (open the panel with #preview). Every number here is made up for
+// layout only, and the page says so in a banner. The real panel never shows this data.
+const iso = (now, minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
+const commit = "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39";
+
+export function SAMPLE(now) {
+  const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: ["data transfer out of AWS", "S3 storage of results after the run", "taxes"] });
+  return {
+    now: now.toISOString(),
+    configured: !location.hash.includes("setup"),
+    region: "eu-north-1",
+    spend: { usd: "4.82", at: iso(now, -95) },
+    recipes: [
+      { id: "protein-fold", name: "Protein fold sweep", type: "c7a.8xlarge", market: "on-demand", hours: 4, commit },
+      { id: "sat-k13", name: "SAT search, k = 13", type: "c7a.metal-48xl", market: "spot", hours: 12, commit },
+      { id: "render-frames", name: "Render frames 1–480", type: "c7g.16xlarge", market: "spot", hours: 3, commit },
+    ],
+    runs: [
+      {
+        id: "smpl0001aaaa", recipeId: "protein-fold", recipeName: "Protein fold sweep", type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
+        commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: 804, terms: "sample",
+        capacity: { quota: 192 }, quote: quote(32, 8_040_000, 61_400),
+      },
+      {
+        id: "smpl0002bbbb", recipeName: "SAT search, k = 13", type: "c7a.metal-48xl", market: "spot", hours: 12, diskGiB: 200,
+        commit, state: "running", launchedAt: iso(now, -260), deadlineAt: iso(now, 460), maxCents: 3172, spentCentsUpTo: 1146,
+        instanceId: "i-0sample000000001", progress: "subproblems 8,412 of 21,600 solved", reportedAt: iso(now, -3), quote: quote(192, 31_720_000, 13_200),
+      },
+      {
+        id: "smpl0003cccc", recipeName: "Render frames 1–480", type: "c7g.16xlarge", market: "spot", hours: 3, diskGiB: 64,
+        commit, state: "starting", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
+        instanceId: "i-0sample000000002", quote: quote(64, 3_120_000, 15_100),
+      },
+      { id: "smpl0004dddd", recipeName: "Protein fold sweep", type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), endedAt: iso(now, -1320), spentCentsUpTo: 615 },
+      { id: "smpl0005eeee", recipeName: "Render frames 1–480", type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), endedAt: iso(now, -2890), spentCentsUpTo: 71 },
+      { id: "smpl0006ffff", recipeName: "SAT search, k = 13", type: "c7a.metal-48xl", market: "spot", hours: 12, commit, state: "launch_failed", requestedAt: iso(now, -4400), endedAt: iso(now, -4399), error: "Your AWS vCPU quota is too small for this server." },
+    ],
+    board: {
+      at: iso(now, -40),
+      ranked: [
+        ["c7a.metal-48xl", 52_100], ["c7g.metal", 54_400], ["c7g.16xlarge", 54_400], ["c7g.8xlarge", 54_400],
+        ["c7a.48xlarge", 57_300], ["c7a.16xlarge", 61_400], ["c7a.8xlarge", 61_400], ["m7g.16xlarge", 68_000],
+      ].map(([type, perCoreHourMicro]) => ({ type, perCoreHourMicro })),
+    },
+  };
+}

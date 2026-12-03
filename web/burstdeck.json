@@ -1,0 +1,828 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Burstdeck: start compute runs on this account from your phone. Price first, explicit approval, self-deleting servers, no access keys.",
+  "Metadata": {
+    "AWS::CloudFormation::Interface": {
+      "ParameterGroups": [
+        {
+          "Label": {
+            "default": "Your panel"
+          },
+          "Parameters": [
+            "PanelUrl"
+          ]
+        },
+        {
+          "Label": {
+            "default": "Cost guard"
+          },
+          "Parameters": [
+            "MonthlyBudgetUsd",
+            "BudgetEmail"
+          ]
+        },
+        {
+          "Label": {
+            "default": "Options"
+          },
+          "Parameters": [
+            "ResultsRetentionDays",
+            "CreateSpotServiceRole"
+          ]
+        }
+      ],
+      "ParameterLabels": {
+        "PanelUrl": {
+          "default": "Panel address (https://…, exactly as shown in your panel's setup screen)"
+        },
+        "MonthlyBudgetUsd": {
+          "default": "Monthly budget in USD. At 100 % no new server can start."
+        },
+        "BudgetEmail": {
+          "default": "Email for budget alerts (50, 80, 100 %)"
+        },
+        "ResultsRetentionDays": {
+          "default": "Delete results after this many days"
+        },
+        "CreateSpotServiceRole": {
+          "default": "Create the Spot service role? Choose No if this account has used Spot before."
+        }
+      }
+    }
+  },
+  "Parameters": {
+    "PanelUrl": {
+      "Type": "String",
+      "AllowedPattern": "^https://[a-z0-9.-]+$",
+      "ConstraintDescription": "https:// followed by the host name, no path, no trailing slash"
+    },
+    "MonthlyBudgetUsd": {
+      "Type": "Number",
+      "Default": 50,
+      "MinValue": 1,
+      "MaxValue": 100000
+    },
+    "BudgetEmail": {
+      "Type": "String",
+      "AllowedPattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "ConstraintDescription": "an email address"
+    },
+    "ResultsRetentionDays": {
+      "Type": "Number",
+      "Default": 30,
+      "MinValue": 1,
+      "MaxValue": 3650
+    },
+    "CreateSpotServiceRole": {
+      "Type": "String",
+      "AllowedValues": [
+        "Yes",
+        "No"
+      ],
+      "Default": "No"
+    }
+  },
+  "Conditions": {
+    "CreateSpot": {
+      "Fn::Equals": [
+        {
+          "Ref": "CreateSpotServiceRole"
+        },
+        "Yes"
+      ]
+    }
+  },
+  "Resources": {
+    "PanelIdentityProvider": {
+      "Type": "AWS::IAM::OIDCProvider",
+      "Properties": {
+        "Url": {
+          "Ref": "PanelUrl"
+        },
+        "ClientIdList": [
+          "sts.amazonaws.com"
+        ]
+      }
+    },
+    "ServerSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Burstdeck servers: nothing inbound",
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "ResultsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "expire-runs",
+              "Status": "Enabled",
+              "Prefix": "runs/",
+              "ExpirationInDays": {
+                "Ref": "ResultsRetentionDays"
+              }
+            },
+            {
+              "Id": "abort-uploads",
+              "Status": "Enabled",
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "ResultsBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "ResultsBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "TlsOnly",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ResultsBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${ResultsBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ServerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-server"
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "results",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "WriteOwnResults",
+                  "Effect": "Allow",
+                  "Action": "s3:PutObject",
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/runs/*"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "ServerInstanceProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "InstanceProfileName": {
+          "Fn::Sub": "${AWS::StackName}-server"
+        },
+        "Roles": [
+          {
+            "Ref": "ServerRole"
+          }
+        ]
+      }
+    },
+    "StartRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-start"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Fn::Sub": [
+            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\",\"sts:TagSession\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:start\"},\"ForAllValues:StringEquals\":{\"aws:TagKeys\":[\"run\",\"type\"]}}}]}",
+            {
+              "PanelHost": {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "https://",
+                      {
+                        "Ref": "PanelUrl"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "start",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "LaunchOnlyTheApprovedTypeForTheApprovedRun",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:InstanceType": "${aws:PrincipalTag/type}",
+                      "aws:RequestTag/burstdeck:run": "${aws:PrincipalTag/run}",
+                      "aws:RequestTag/burstdeck:managed": "true",
+                      "ec2:MetadataHttpTokens": "required"
+                    }
+                  }
+                },
+                {
+                  "Sid": "NeverATypeOutsideTheCatalog",
+                  "Effect": "Deny",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                  },
+                  "Condition": {
+                    "StringNotEquals": {
+                      "ec2:InstanceType": [
+                        "c7a.medium",
+                        "c7a.large",
+                        "c7a.xlarge",
+                        "c7a.2xlarge",
+                        "c7a.4xlarge",
+                        "c7a.8xlarge",
+                        "c7a.16xlarge",
+                        "c7a.24xlarge",
+                        "c7a.32xlarge",
+                        "c7a.48xlarge",
+                        "c7a.metal-48xl",
+                        "m7a.large",
+                        "m7a.2xlarge",
+                        "m7a.8xlarge",
+                        "m7a.16xlarge",
+                        "m7a.48xlarge",
+                        "r7a.large",
+                        "r7a.4xlarge",
+                        "r7a.16xlarge",
+                        "c7g.medium",
+                        "c7g.large",
+                        "c7g.2xlarge",
+                        "c7g.8xlarge",
+                        "c7g.16xlarge",
+                        "c7g.metal",
+                        "m7g.large",
+                        "m7g.4xlarge",
+                        "m7g.16xlarge"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "DiskOnlyTaggedAndWithinTheLimit",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/burstdeck:run": "${aws:PrincipalTag/run}"
+                    },
+                    "NumericLessThanEquals": {
+                      "ec2:VolumeSize": "1000"
+                    }
+                  }
+                },
+                {
+                  "Sid": "OnlyOfficialUbuntuImages",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}::image/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:Owner": [
+                        "099720109477",
+                        "amazon"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "NetworkOnlyTheClosedSecurityGroup",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${ServerSecurityGroup.GroupId}"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "SpotRequestOnlyForTheApprovedRun",
+                  "Effect": "Allow",
+                  "Action": "ec2:RunInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:spot-instances-request/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/burstdeck:run": "${aws:PrincipalTag/run}"
+                    }
+                  }
+                },
+                {
+                  "Sid": "TagsOnlyWhileLaunching",
+                  "Effect": "Allow",
+                  "Action": "ec2:CreateTags",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:spot-instances-request/*"
+                    }
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:CreateAction": "RunInstances"
+                    }
+                  }
+                },
+                {
+                  "Sid": "HandOnlyTheServerRoleToEC2",
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ServerRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "ec2.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Sid": "LookUpTheCurrentUbuntuImage",
+                  "Effect": "Allow",
+                  "Action": "ssm:GetParameter",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "ControlRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-control"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Fn::Sub": [
+            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:control\"}}}]}",
+            {
+              "PanelHost": {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "https://",
+                      {
+                        "Ref": "PanelUrl"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "control",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "TerminateOnlyBurstdeckServers",
+                  "Effect": "Allow",
+                  "Action": "ec2:TerminateInstances",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/burstdeck:managed": "true"
+                    }
+                  }
+                },
+                {
+                  "Sid": "ReadServersPricesQuotasCosts",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:DescribeInstances",
+                    "ec2:DescribeSpotPriceHistory",
+                    "ec2:DescribeVpcs",
+                    "ec2:DescribeInstanceTypeOfferings",
+                    "pricing:GetProducts",
+                    "servicequotas:GetServiceQuota",
+                    "ce:GetCostAndUsage"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ReadResults",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/runs/*"
+                  }
+                },
+                {
+                  "Sid": "ListResults",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucket",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ResultsBucket",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "SetupCheckSpotRoleExists",
+                  "Effect": "Allow",
+                  "Action": "iam:GetRole",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/spot.amazonaws.com/AWSServiceRoleForEC2Spot"
+                  }
+                },
+                {
+                  "Sid": "SetupCheckSimulateTheStartRole",
+                  "Effect": "Allow",
+                  "Action": "iam:SimulatePrincipalPolicy",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "StartRole",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Sid": "SetupCheckBudget",
+                  "Effect": "Allow",
+                  "Action": "budgets:ViewBudget",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "BudgetDenyPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "ManagedPolicyName": {
+          "Fn::Sub": "${AWS::StackName}-budget-stop"
+        },
+        "Description": "Attached to the start role by AWS Budgets at 100 %.",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "BudgetReachedNoNewServers",
+              "Effect": "Deny",
+              "Action": [
+                "ec2:RunInstances",
+                "ec2:RequestSpotInstances"
+              ],
+              "Resource": "*"
+            }
+          ]
+        }
+      }
+    },
+    "BudgetActionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-budget-action"
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "budgets.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "attach-stop-to-start-role",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "iam:AttachRolePolicy",
+                    "iam:DetachRolePolicy"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "StartRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "iam:PolicyARN": {
+                        "Ref": "BudgetDenyPolicy"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "MonthlyBudget": {
+      "Type": "AWS::Budgets::Budget",
+      "Properties": {
+        "Budget": {
+          "BudgetName": {
+            "Fn::Sub": "${AWS::StackName}-monthly"
+          },
+          "BudgetType": "COST",
+          "TimeUnit": "MONTHLY",
+          "BudgetLimit": {
+            "Amount": {
+              "Ref": "MonthlyBudgetUsd"
+            },
+            "Unit": "USD"
+          },
+          "CostTypes": {
+            "IncludeCredit": false,
+            "IncludeRefund": false
+          }
+        },
+        "NotificationsWithSubscribers": [
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 50,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 80,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 100,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "BudgetStopAction": {
+      "Type": "AWS::Budgets::BudgetsAction",
+      "Properties": {
+        "BudgetName": {
+          "Ref": "MonthlyBudget"
+        },
+        "NotificationType": "ACTUAL",
+        "ActionType": "APPLY_IAM_POLICY",
+        "ActionThreshold": {
+          "Type": "PERCENTAGE",
+          "Value": 100
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "BudgetActionRole",
+            "Arn"
+          ]
+        },
+        "ApprovalModel": "AUTOMATIC",
+        "Definition": {
+          "IamActionDefinition": {
+            "PolicyArn": {
+              "Ref": "BudgetDenyPolicy"
+            },
+            "Roles": [
+              {
+                "Ref": "StartRole"
+              }
+            ]
+          }
+        },
+        "Subscribers": [
+          {
+            "Type": "EMAIL",
+            "Address": {
+              "Ref": "BudgetEmail"
+            }
+          }
+        ]
+      }
+    },
+    "SpotServiceRole": {
+      "Type": "AWS::IAM::ServiceLinkedRole",
+      "Condition": "CreateSpot",
+      "Properties": {
+        "AWSServiceName": "spot.amazonaws.com",
+        "Description": "Lets EC2 launch Spot servers (one per account)."
+      }
+    }
+  },
+  "Outputs": {
+    "PanelConnection": {
+      "Description": "Paste this whole line into your panel's setup screen.",
+      "Value": {
+        "Fn::Sub": [
+          "region=${AWS::Region};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};securityGroup=${ServerSecurityGroup.GroupId};profile=${ProfileArn};budget=${AWS::StackName}-monthly",
+          {
+            "StartArn": {
+              "Fn::GetAtt": [
+                "StartRole",
+                "Arn"
+              ]
+            },
+            "ControlArn": {
+              "Fn::GetAtt": [
+                "ControlRole",
+                "Arn"
+              ]
+            },
+            "ProfileArn": {
+              "Fn::GetAtt": [
+                "ServerInstanceProfile",
+                "Arn"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
