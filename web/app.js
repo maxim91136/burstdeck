@@ -3,6 +3,7 @@
 // Approving needs two deliberate acts: lift the safety cover, then hold the red button for a second.
 import { SAMPLE } from "./sample.js";
 import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
+import { GUIDE, REGION_NAMES } from "./guide.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
@@ -34,6 +35,7 @@ const dayTime = (iso) => (iso ? new Date(iso).toLocaleString(lang, { month: "sho
 const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
+const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
 const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
 
 function toast(text, tone = "") {
@@ -44,7 +46,7 @@ function toast(text, tone = "") {
 }
 
 async function api(path, body) {
-  if (preview) return previewApi(path);
+  if (preview) return previewApi(path, body);
   const r = await fetch(`/api/${path}`, body === undefined ? {} : {
     method: "POST", headers: { "content-type": "application/json", "x-burstdeck": "1" }, body: JSON.stringify(body),
   });
@@ -160,7 +162,8 @@ function strip(s) {
   const m = s.spend
     ? `<span class="unit">${T.monthCost(time(s.spend.at))}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
     : `<button class="key" data-act="spend">${T.showMonthCost}</button>`;
-  return `<div class="module m-strip"><div class="strip"><span class="region">AWS ${esc(s.region)}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
+  const where = (s.regions && s.regions.length) ? T.regionsStrip(s.regions.length, place(s.region)) : `AWS ${esc(s.region)}`;
+  return `<div class="module m-strip"><div class="strip"><span class="region" title="${esc((s.regions || []).map(place).join(", "))}">${where}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
 }
 
 function ticket(r) {
@@ -184,6 +187,7 @@ function ticket(r) {
         <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : T.liftToApprove}</p>
       </div>
     </div>
+    ${regionPick(r)}
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
     ${stale ? `<p class="ticket-note">${T.priceOld} <button class="key" data-act="requote" data-id="${r.id}">${T.freshPrice}</button></p>` : ""}
     <details class="ticket-more"><summary>${T.whatRuns}</summary>
@@ -195,6 +199,27 @@ function ticket(r) {
       </dl>
     </details>
     <p class="ticket-actions"><button class="reject" data-act="reject" data-id="${r.id}">${T.reject}</button></p>
+  </div>`;
+}
+
+/** Where the run will compute, what that saves, and the other allowed regions with their price. */
+function regionPick(r) {
+  if (!r.region) return "";
+  const opts = r.options || [];
+  const priced = opts.filter((o) => !o.blocked);
+  const dearest = priced.length ? Math.max(...priced.map((o) => o.maxCents)) : r.maxCents;
+  const saves = dearest - r.maxCents;
+  const head = r.pinnedRegion ? T.regionChosen(place(r.region)) : opts.length > 1 ? T.regionCheapest(place(r.region), opts.length) : place(r.region);
+  const others = opts.filter((o) => o.region !== r.region);
+  const row = (o) => `<li><span class="rp-name">${esc(place(o.region))} <span class="rp-code">${esc(o.region)}</span></span>
+      <span class="rp-price">${o.blocked ? `<span class="rp-blocked" title="${esc(o.blocked)}">${T.quotaFull}</span>` : money(o.maxCents)}</span>
+      ${o.blocked ? "" : `<button class="key" data-act="region" data-id="${r.id}" data-region="${esc(o.region)}" aria-label="${esc(T.useRegionLabel(place(o.region), money(o.maxCents)))}">${T.useRegion}</button>`}</li>`;
+  return `<div class="regionpick">
+    <p class="rp-head"><span class="rp-pin" aria-hidden="true"></span><span>${esc(head)}</span>${saves > 0 ? `<span class="rp-save">${esc(T.savesUpTo(money(saves)))}</span>` : ""}</p>
+    ${others.length || (r.unpriced || []).length ? `<details class="rp-more"><summary>${T.otherRegions(others.length)}</summary>
+      <ul>${others.map(row).join("")}</ul>
+      ${(r.unpriced || []).length ? `<p class="rp-note">${esc(T.noPriceIn(r.unpriced.map(place).join(", ")))}</p>` : ""}
+    </details>` : ""}
   </div>`;
 }
 
@@ -214,7 +239,7 @@ function running(r) {
       <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
     </summary>
     <div class="run-detail">
-      <p>${esc(machine(r))}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
+      <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
       <p>${r.progress ? `${T.progress}: ${esc(r.progress)}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}.` : r.state === "starting" ? T.waitingReport : ""}</p>
       <p>${T.costNote}</p>
       ${["starting", "running"].includes(r.state) ? `<button class="key" data-act="stop" data-id="${r.id}">${T.stop}</button>` : ""}
@@ -235,9 +260,9 @@ function board(s) {
   const max = Math.max(...rows.map((o) => o.perCoreHourMicro));
   return `<ol class="board well">${rows.map((o) => {
     const n = Math.max(1, Math.round((o.perCoreHourMicro / max) * 16));
-    return `<li><span class="type">${esc(o.type)}</span><span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
+    return `<li><span class="type">${esc(o.type)}${o.region ? `<span class="where">${esc(place(o.region))}</span>` : ""}</span><span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
   }).join("")}</ol>
-  <p class="note">${esc(T.boardNote(s.region, dayTime(s.board.at)))}</p>`;
+  <p class="note">${esc(T.boardNote(dayTime(s.board.at)))}</p>`;
 }
 
 function history(runs) {
@@ -247,7 +272,14 @@ function history(runs) {
 }
 
 function how(openIt) {
-  return module("how", { title: T.howItWorks, cls: "m-how", defaultOpen: openIt, body: `<ol class="how well">${T.how.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>` });
+  const sections = (GUIDE[lang] || GUIDE.en).map((g, i) => {
+    const key = `guide:${i}`;
+    return `<details class="guide-part" data-key="${key}" ${open.get(key) ? "open" : ""}><summary><span>${esc(g.h)}</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>${g.p.map((p) => `<p>${esc(p)}</p>`).join("")}</details>`;
+  }).join("");
+  return module("how", {
+    title: T.howItWorks, cls: "m-how", defaultOpen: openIt, count: T.guideCount,
+    body: `<ol class="how well">${T.how.map((l) => `<li>${esc(l)}</li>`).join("")}</ol><div class="guide">${sections}</div>`,
+  });
 }
 
 function setup() {
@@ -258,7 +290,8 @@ function setup() {
     title: T.connect, lamp: "red", count: T.threeSteps, cls: "m-setup", defaultOpen: true,
     body: `<ol class="steps well">
       <li><h3>${T.step1}</h3><p>${T.step1Text(dl, cf)}</p>
-        <div class="field"><code>${esc(panel)}</code><button class="key" data-act="copy" data-text="${esc(panel)}">${T.copy}</button></div></li>
+        <div class="field"><code>${esc(panel)}</code><button class="key" data-act="copy" data-text="${esc(panel)}">${T.copy}</button></div>
+        <p class="hint">${T.step1After}</p></li>
       <li><h3>${T.step2}</h3><p>${T.step2Text}</p>
         <textarea id="connection" placeholder="region=…;start=…;control=…" spellcheck="false" autocomplete="off"></textarea>
         <button class="key light" data-act="connect">${T.connectBtn}</button></li>
@@ -377,6 +410,7 @@ main.addEventListener("click", async (e) => {
       case "request": await api("runs", { recipeId: id }); open.set("wait", true); toast(T.priceReady); break;
       case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
+      case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
       case "stop": await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
       case "board": await api("board", {}); break;
       case "spend": await api("spend", {}); break;
@@ -384,7 +418,8 @@ main.addEventListener("click", async (e) => {
       case "connect": await api("connect", { connection: $("#connection").value }); toast(T.connected); break;
       case "check": {
         const r = await api("check", {});
-        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok ? "green" : "red"}"></span><span>${esc(T.checks[c.id] || c.id)}: ${esc(c.detail)}</span></li>`).join("");
+        const label = (id) => { const [k, r] = id.split(":"); return `${T.checks[k] || k}${r ? ` ${place(r)}` : ""}`; };
+        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok ? "green" : "red"}"></span><span>${esc(label(c.id))}: ${esc(c.detail)}</span></li>`).join("");
         b.disabled = false;
         return;
       }
@@ -484,8 +519,10 @@ async function switchSound() { // a new style brings its own room tone
 }
 
 // ---------- preview with sample data (design review only, clearly labelled) ----------
-function previewApi(path) {
-  if (path === "state") return SAMPLE(new Date(), lang);
+let previewRegion = null;
+function previewApi(path, body) {
+  if (path.endsWith("/requote") && body?.region) previewRegion = body.region;
+  if (path === "state") return SAMPLE(new Date(), lang, previewRegion);
   if (path.endsWith("/approve")) return { state: "starting" };
   return {};
 }

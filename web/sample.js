@@ -9,13 +9,23 @@ const NAMES = {
   en: { render: "Render 480 frames", search: "Prime number search", data: "Analyse a measurement series" },
 };
 
-export function SAMPLE(now, lang = "en") {
+// Made-up prices per region for the sample ticket, cheapest first. One region is shown as out of quota.
+const SAMPLE_OPTIONS = [
+  ["us-east-2", 742], ["eu-north-1", 781], ["eu-central-1", 804], ["eu-west-1", 829], ["us-west-2", 845], ["us-east-1", 742, true],
+];
+
+export function SAMPLE(now, lang = "en", picked = null) {
+  const blockedNote = lang === "de" ? "Kontingent in us-east-1 voll" : "Quota in us-east-1 is full";
+  const options = SAMPLE_OPTIONS.filter(([, , b]) => !b).map(([region, maxCents]) => ({ region, maxCents }))
+    .concat(SAMPLE_OPTIONS.filter(([, , b]) => b).map(([region, maxCents]) => ({ region, maxCents, blocked: blockedNote })));
+  const chosen = options.find((o) => o.region === picked && !o.blocked) || options[0];
   const n = NAMES[lang] || NAMES.en;
   const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: ["data transfer out of AWS", "S3 storage of results after the run", "taxes"] });
   return {
     now: now.toISOString(),
     configured: !location.hash.includes("setup"),
-    region: "eu-north-1",
+    region: "eu-central-1",
+    regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
     spend: { usd: "4.82", at: iso(now, -95) },
     recipes: [
       { ...S, id: "measurements", name: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit },
@@ -25,17 +35,18 @@ export function SAMPLE(now, lang = "en") {
     runs: [
       {
         ...S, id: "smpl0001aaaa", recipeId: "measurements", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
-        repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: 804, terms: "sample",
-        capacity: { quota: 192 }, quote: quote(32, 8_040_000, 61_400),
+        repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: chosen.maxCents, terms: "sample",
+        region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [],
+        capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, 61_400),
       },
       {
         ...S, id: "smpl0002bbbb", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, diskGiB: 200,
-        commit, state: "running", launchedAt: iso(now, -260), deadlineAt: iso(now, 460), maxCents: 3172, spentCentsUpTo: 1146,
+        commit, state: "running", region: "eu-north-1", launchedAt: iso(now, -260), deadlineAt: iso(now, 460), maxCents: 3172, spentCentsUpTo: 1146,
         instanceId: "i-0sample000000001", progress: lang === "de" ? "8.412 von 21.600 Teilaufgaben gelöst" : "8,412 of 21,600 subproblems solved", reportedAt: iso(now, -3), quote: quote(192, 31_720_000, 13_200),
       },
       {
         ...S, id: "smpl0003cccc", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, diskGiB: 64,
-        commit, state: "starting", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
+        commit, state: "starting", region: "us-east-2", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
         instanceId: "i-0sample000000002", quote: quote(64, 3_120_000, 15_100),
       },
       { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), endedAt: iso(now, -1320), spentCentsUpTo: 615 },
@@ -47,7 +58,7 @@ export function SAMPLE(now, lang = "en") {
       ranked: [
         ["c7a.metal-48xl", 52_100], ["c7g.metal", 54_400], ["c7g.16xlarge", 54_400], ["c7g.8xlarge", 54_400],
         ["c7a.48xlarge", 57_300], ["c7a.16xlarge", 61_400], ["c7a.8xlarge", 61_400], ["m7g.16xlarge", 68_000],
-      ].map(([type, perCoreHourMicro]) => ({ type, perCoreHourMicro })),
+      ].map(([type, perCoreHourMicro], i) => ({ type, perCoreHourMicro, region: ["us-east-2", "eu-north-1", "us-east-2", "eu-north-1"][i % 4] })),
     },
   };
 }
