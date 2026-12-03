@@ -13,7 +13,7 @@
 </head>
 <body>
   <div class="deck">
-    <header class="window" id="window">
+    <header class="window" id="window" role="banner">
       <div class="window-plate"><h1 class="wordmark">Burstdeck</h1></div>
       <svg class="lab" id="lab" viewBox="0 0 400 170" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
       <video class="lab-film" muted playsinline preload="auto" poster="lab/lab.jpg" aria-hidden="true" hidden><source src="lab/lab.mp4" type="video/mp4"></video>
@@ -22,12 +22,14 @@
       <p class="lab-status" id="lab-status"></p>
       <div class="sill"></div>
     </header>
+    <main class="console-wrap">
     <p class="explain" id="explain"></p>
-    <p class="preview-note" id="preview-note" hidden></p>
-    <main class="console" id="main" aria-live="polite">
+    <p class="preview-note" id="preview-note" role="note" hidden></p>
+    <div class="console" id="main">
       <noscript><p class="explain">Das Pult braucht JavaScript. / The panel needs JavaScript.</p></noscript>
+    </div>
     </main>
   </div>
-  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

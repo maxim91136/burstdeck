@@ -30,6 +30,7 @@ const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${T.cores}, ${r.mark
 
 function toast(text, tone = "") {
   const t = $("#toast");
+  t.setAttribute("role", tone === "fault" ? "alert" : "status");
   t.textContent = text; t.dataset.tone = tone; t.hidden = false;
   clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, tone === "fault" ? 9000 : 4000);
 }
@@ -98,7 +99,7 @@ const stateLabel = (s) => T.states[s] || s;
 function module(id, { title, lamp = "", count = "", body, cls = "", defaultOpen = false }) {
   const isOpen = open.has(id) ? open.get(id) : defaultOpen || (wide.matches && id !== "how");
   return `<details class="module ${cls}" data-key="${id}" ${isOpen ? "open" : ""}>
-    <summary><span class="lamp" data-on="${lamp}"></span><span class="plate">${esc(title)}</span><span class="count">${count}</span><span class="lever" aria-hidden="true"></span></summary>
+    <summary><span class="lamp" data-on="${lamp}" aria-hidden="true"></span><h2 class="plate">${esc(title)}</h2><span class="count">${count}</span><span class="chev" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span></summary>
     <div class="module-body">${body}</div></details>`;
 }
 
@@ -163,10 +164,10 @@ function ticket(r) {
       <div class="arm">
         <div class="housing">
           <span class="screw s1"></span><span class="screw s2"></span><span class="screw s3"></span><span class="screw s4"></span>
-          <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" ${stale ? "disabled" : ""}><span class="dome"></span></button></span>
           <button class="cover" data-act="arm" aria-label="${T.liftCover}" ${stale ? "disabled" : ""}><span class="hinge"></span><span class="cover-tab">${T.liftCover}</span></button>
+          <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" tabindex="-1" aria-hidden="true" ${stale ? "disabled" : ""}><span class="dome"></span></button></span>
         </div>
-        <p class="arm-label">${stale ? T.priceTooOld : T.liftToApprove}</p>
+        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : T.liftToApprove}</p>
       </div>
     </div>
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
@@ -179,7 +180,7 @@ function ticket(r) {
         <dt>${T.notIncluded}</dt><dd>${esc(T.excludes.join(", "))}</dd>
       </dl>
     </details>
-    <p style="margin:.625rem 0 0"><button class="reject" data-act="reject" data-id="${r.id}">${T.reject}</button></p>
+    <p class="ticket-actions"><button class="reject" data-act="reject" data-id="${r.id}">${T.reject}</button></p>
   </div>`;
 }
 
@@ -278,11 +279,43 @@ function wire() {
       start = performance.now(); frame = requestAnimationFrame(tick);
     };
     btn.addEventListener("pointerdown", press);
-    btn.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) press(e); });
+    // Keyboard: hold Space like the mouse, or press Enter to confirm in words.
+    btn.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (e.key === " ") press(e);
+      else if (e.key === "Enter" && housing.dataset.armed !== undefined && btn.dataset.done === undefined) { e.preventDefault(); confirmInWords(btn, housing, label); }
+    });
     for (const ev of ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"]) btn.addEventListener(ev, release);
-    btn.addEventListener("click", (e) => e.preventDefault());
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      // Screen readers activate with a plain click and cannot hold. They get the same decision as a
+      // second, explicit step in words instead of the hold.
+      if (e.detail === 0 && housing.dataset.armed !== undefined && btn.dataset.done === undefined) confirmInWords(btn, housing, label);
+    });
     btn.addEventListener("contextmenu", (e) => e.preventDefault());
   }
+}
+
+function confirmInWords(btn, housing, label) {
+  const ticketEl = housing.closest(".ticket");
+  if (ticketEl.querySelector(".confirm")) return;
+  const run = state.runs.find((r) => r.id === btn.dataset.id);
+  clearTimeout(housing.timer);
+  const box = document.createElement("div");
+  box.className = "confirm";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", T.confirmTitle);
+  box.innerHTML = `<p>${esc(T.confirmText(money(run.maxCents), run.hours))}</p>
+    <button class="key light" data-confirm="yes">${T.confirmYes}</button> <button class="key" data-confirm="no">${T.confirmNo}</button>`;
+  ticketEl.querySelector(".ticket-grid").after(box);
+  box.querySelector("[data-confirm=yes]").focus();
+  box.addEventListener("click", (e) => {
+    const c = e.target.closest("[data-confirm]");
+    if (!c) return;
+    box.remove();
+    if (c.dataset.confirm === "yes") { btn.dataset.done = ""; housing.dataset.done = ""; label.textContent = T.approvedStarting; approve(btn.dataset.id); }
+    else { delete housing.dataset.armed; label.textContent = T.liftToApprove; btn.tabIndex = -1; btn.setAttribute("aria-hidden", "true"); housing.querySelector(".cover").focus(); }
+  });
 }
 
 function arm(cover) {
@@ -290,6 +323,7 @@ function arm(cover) {
   const label = housing.parentElement.querySelector(".arm-label");
   const button = housing.querySelector(".redbutton");
   housing.dataset.armed = "";
+  button.tabIndex = 0; button.removeAttribute("aria-hidden");
   label.textContent = T.holdButton;
   if (navigator.vibrate) navigator.vibrate(8);
   button.focus({ preventScroll: true });
@@ -297,6 +331,7 @@ function arm(cover) {
   housing.timer = setTimeout(() => { // the cover falls shut again if nothing happens
     if (button.dataset.done !== undefined) return;
     delete housing.dataset.armed; label.textContent = T.liftToApprove;
+    button.tabIndex = -1; button.setAttribute("aria-hidden", "true");
   }, ARM_MS);
 }
 
