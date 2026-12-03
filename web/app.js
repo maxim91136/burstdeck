@@ -14,7 +14,7 @@ const HOLD_MS = 1000;
 const ARM_MS = 8000;
 let state = null;
 let lang = pickLang();
-const SKINS = ["labor", "studio", "nacht"];
+const SKINS = ["nacht", "studio", "labor", "kristall", "bauhaus"];
 function pickSkin() {
   try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
   // First visit: follow the device, like the rest of the phone does. Dark -> Nacht, light -> Studio.
