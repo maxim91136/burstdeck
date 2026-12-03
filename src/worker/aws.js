@@ -197,7 +197,8 @@ export async function s3Exists(ctx, creds, region, bucket, key) {
   const url = `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}`;
   const { headers } = await sign({ method: "HEAD", url, region, service: "s3", credentials: creds, now: ctx.now() });
   const r = await ctx.fetch(url, { method: "HEAD", headers });
-  if (r.status === 404 || r.status === 403) return false;
+  // The control role may list the bucket, so a missing object is a 404. A 403 is a real permission problem.
+  if (r.status === 404) return false;
   if (!r.ok) throw new AwsError("s3", `HTTP${r.status}`, "", r.status);
   return true;
 }
