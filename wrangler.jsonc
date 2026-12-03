@@ -21,5 +21,10 @@
   },
   "durable_objects": { "bindings": [{ "name": "DECK", "class_name": "DeckObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DeckObject"] }],
+  // Upper limit of CPU time per call (Workers Paid; protection against runaway cost).
+  // 2000 ms instead of the usual 1000: the price board parses the AWS price lists of all 28 catalog types
+  // in one call, and the signing key is generated once on first use. Measured locally: well under 100 ms
+  // each, so this leaves a lot of room while still capping a loop or abuse.
+  "limits": { "cpu_ms": 2000 },
   "observability": { "enabled": true }
 }
