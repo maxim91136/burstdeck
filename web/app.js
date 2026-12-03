@@ -379,7 +379,7 @@ function setupFilm() {
     const on = soundBtn.getAttribute("aria-pressed") !== "true";
     soundBtn.setAttribute("aria-pressed", String(on));
     film.muted = !on;
-    if (on) { film.volume = 0.35; film.play().catch(() => {}); }
+    if (on) { film.volume = 0.5; film.play().catch(() => {}); }
   });
   calm.addEventListener("change", () => (calm.matches ? film.pause() : film.play().catch(() => {})));
 }

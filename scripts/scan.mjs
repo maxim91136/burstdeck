@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".wrangler"]);
-const SKIP_EXT = /\.(png|jpg|jpeg|gif|webp|ico|woff2?|ttf|otf)$/i;
+const SKIP_EXT = /\.(png|jpg|jpeg|gif|webp|ico|woff2?|ttf|otf|mp4|webm|m4a|mp3)$/i;
 
 // Values that are public on purpose. Each one says why.
 export const ALLOWED = new Map([
