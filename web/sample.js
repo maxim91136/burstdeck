@@ -18,7 +18,7 @@ export function SAMPLE(now) {
     runs: [
       {
         id: "smpl0001aaaa", recipeId: "protein-fold", recipeName: "Protein fold sweep", type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
-        commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: 804, terms: "sample",
+        repo: "https://github.com/example/fold-sweep", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: 804, terms: "sample",
         capacity: { quota: 192 }, quote: quote(32, 8_040_000, 61_400),
       },
       {

@@ -3,25 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d2b5e">
+  <meta name="theme-color" content="#2a3b37">
   <meta name="robots" content="noindex, nofollow">
   <title>Burstdeck</title>
-  <link rel="preload" href="fonts/anybody-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/anybody-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <div class="frame">
-    <header class="masthead">
-      <h1 class="wordmark">Burst<span>deck</span></h1>
-      <p class="account" id="account">Loading…</p>
+  <div class="deck">
+    <header class="window" id="window">
+      <div class="window-plate"><h1 class="wordmark">Burstdeck</h1></div>
+      <svg class="lab" id="lab" viewBox="0 0 400 170" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
+      <p class="lab-status" id="lab-status"></p>
+      <div class="sill"></div>
     </header>
-
+    <p class="explain">Start compute jobs on <strong>your own AWS account</strong> from here. You see the most a run can cost, you approve it, and the server deletes itself when it is done. No access keys are stored anywhere.</p>
     <p class="preview-note" id="preview-note" hidden>Preview with sample numbers. Nothing here is a real price, server or account.</p>
-
-    <main id="main" aria-live="polite">
-      <noscript><p>The panel needs JavaScript to talk to your AWS account.</p></noscript>
+    <main class="console" id="main" aria-live="polite">
+      <noscript><p class="explain">The panel needs JavaScript to talk to your AWS account.</p></noscript>
     </main>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
