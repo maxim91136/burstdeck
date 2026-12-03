@@ -1,0 +1,230 @@
+// The few AWS calls Burstdeck makes. No SDK: signed fetch calls, so the panel stays small and auditable.
+// Every function takes `ctx = { fetch, now }` so the tests can put a fake AWS behind it.
+import { sign } from "./sigv4.js";
+import { parseXml, find, text, items } from "./xml.js";
+
+export class AwsError extends Error {
+  constructor(service, code, message, status) {
+    super(`${service}: ${code}: ${message}`);
+    this.service = service; this.code = code; this.awsMessage = message; this.status = status;
+  }
+}
+
+const form = (params) => Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
+  .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&");
+
+async function xmlError(service, r) {
+  const body = await r.text();
+  try {
+    const doc = parseXml(body);
+    return new AwsError(service, text(doc, "Code") || `HTTP${r.status}`, text(doc, "Message") || "", r.status);
+  } catch {
+    return new AwsError(service, `HTTP${r.status}`, body.slice(0, 200), r.status);
+  }
+}
+
+// ---- STS: exchange a panel-signed token for short-lived credentials (no AWS key needed) ----------------
+export async function assumeRole(ctx, { region, roleArn, token, session }) {
+  const body = form({
+    Action: "AssumeRoleWithWebIdentity", Version: "2011-06-15",
+    RoleArn: roleArn, RoleSessionName: session, WebIdentityToken: token, DurationSeconds: 900,
+  });
+  const r = await ctx.fetch(`https://sts.${region}.amazonaws.com/`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
+  if (!r.ok) throw await xmlError("sts", r);
+  const doc = parseXml(await r.text());
+  return {
+    accessKeyId: text(doc, "Credentials", "AccessKeyId"),
+    secretAccessKey: text(doc, "Credentials", "SecretAccessKey"),
+    sessionToken: text(doc, "Credentials", "SessionToken"),
+    expiration: text(doc, "Credentials", "Expiration"),
+  };
+}
+
+// ---- signed request helpers ------------------------------------------------------------------------
+async function query(ctx, creds, { service, host, region, params }) {
+  const body = form(params);
+  const url = `https://${host}/`;
+  const { headers } = await sign({ method: "POST", url, body, region, service, credentials: creds, headers: { "content-type": "application/x-www-form-urlencoded; charset=utf-8" }, now: ctx.now() });
+  const r = await ctx.fetch(url, { method: "POST", headers, body });
+  if (!r.ok) throw await xmlError(service, r);
+  return parseXml(await r.text());
+}
+async function jsonCall(ctx, creds, { service, host, region, target, payload, signingName = service }) {
+  const body = JSON.stringify(payload);
+  const url = `https://${host}/`;
+  const { headers } = await sign({ method: "POST", url, body, region, service: signingName, credentials: creds, headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": target }, now: ctx.now() });
+  const r = await ctx.fetch(url, { method: "POST", headers, body });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new AwsError(service, (data.__type || `HTTP${r.status}`).split("#").pop(), data.message || data.Message || "", r.status);
+  return data;
+}
+
+// ---- EC2 -------------------------------------------------------------------------------------------
+const EC2_VERSION = "2016-11-15";
+export const ec2 = (ctx, creds, region, params) => query(ctx, creds, { service: "ec2", host: `ec2.${region}.amazonaws.com`, region, params: { Version: EC2_VERSION, ...params } });
+
+/** Burstdeck's servers in this region (any state except terminated long ago). */
+export async function describeBurstdeckInstances(ctx, creds, region) {
+  const doc = await ec2(ctx, creds, region, { Action: "DescribeInstances", "Filter.1.Name": "tag:burstdeck:managed", "Filter.1.Value.1": "true" });
+  const out = [];
+  for (const res of items(find(doc, "reservationSet"))) {
+    for (const inst of items(find(res, "instancesSet"))) {
+      const tags = Object.fromEntries(items(find(inst, "tagSet")).map((t) => [text(t, "key"), text(t, "value")]));
+      out.push({
+        instanceId: text(inst, "instanceId"),
+        state: text(inst, "instanceState", "name"),
+        type: text(inst, "instanceType"),
+        launchTime: text(inst, "launchTime"),
+        stateReason: text(inst, "stateReason", "message"),
+        runId: tags["burstdeck:run"] || null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Builds the RunInstances parameters. The same parameters are sent first as a dry run. */
+export function runInstancesParams({ run, imageId, userData, config, dryRun }) {
+  const p = {
+    Action: "RunInstances", ImageId: imageId, InstanceType: run.type, MinCount: 1, MaxCount: 1,
+    UserData: btoa(String.fromCharCode(...new TextEncoder().encode(userData))),
+    "IamInstanceProfile.Arn": config.profile,
+    "SecurityGroupId.1": config.securityGroup,
+    InstanceInitiatedShutdownBehavior: "terminate",
+    "MetadataOptions.HttpTokens": "required",
+    "MetadataOptions.HttpEndpoint": "enabled",
+    "BlockDeviceMapping.1.DeviceName": "/dev/sda1",
+    "BlockDeviceMapping.1.Ebs.VolumeSize": run.diskGiB,
+    "BlockDeviceMapping.1.Ebs.VolumeType": "gp3",
+    "BlockDeviceMapping.1.Ebs.DeleteOnTermination": "true",
+    "BlockDeviceMapping.1.Ebs.Encrypted": "true",
+    ClientToken: run.id, // AWS starts at most one server per run, even if this call is repeated
+  };
+  const kinds = ["instance", "volume", ...(run.market === "spot" ? ["spot-instances-request"] : [])];
+  kinds.forEach((kind, i) => {
+    const n = i + 1;
+    p[`TagSpecification.${n}.ResourceType`] = kind;
+    p[`TagSpecification.${n}.Tag.1.Key`] = "burstdeck:managed"; p[`TagSpecification.${n}.Tag.1.Value`] = "true";
+    p[`TagSpecification.${n}.Tag.2.Key`] = "burstdeck:run"; p[`TagSpecification.${n}.Tag.2.Value`] = run.id;
+    p[`TagSpecification.${n}.Tag.3.Key`] = "Name"; p[`TagSpecification.${n}.Tag.3.Value`] = `burstdeck-${run.recipeId}`;
+  });
+  if (run.market === "spot") {
+    p["InstanceMarketOptions.MarketType"] = "spot";
+    p["InstanceMarketOptions.SpotOptions.MaxPrice"] = run.spotMaxUsdPerHour;
+    p["InstanceMarketOptions.SpotOptions.SpotInstanceType"] = "one-time";
+    p["InstanceMarketOptions.SpotOptions.InstanceInterruptionBehavior"] = "terminate";
+  }
+  if (dryRun) p.DryRun = "true";
+  return p;
+}
+
+export async function runInstances(ctx, creds, region, params) {
+  const doc = await ec2(ctx, creds, region, params);
+  return text(find(doc, "instancesSet"), "instanceId");
+}
+
+export async function terminate(ctx, creds, region, instanceId) {
+  await ec2(ctx, creds, region, { Action: "TerminateInstances", "InstanceId.1": instanceId });
+}
+
+/** Current Spot price per zone. Pitfall 7: no --max-items paging; ask for "now" and take the maximum ourselves. */
+export async function spotPrices(ctx, creds, region, type) {
+  const now = ctx.now();
+  const doc = await ec2(ctx, creds, region, {
+    Action: "DescribeSpotPriceHistory", "InstanceType.1": type, "ProductDescription.1": "Linux/UNIX", StartTime: now.toISOString(),
+  });
+  const latest = new Map();
+  for (const it of items(find(doc, "spotPriceHistorySet"))) {
+    const zone = text(it, "availabilityZone");
+    const ts = text(it, "timestamp");
+    if (!latest.has(zone) || latest.get(zone).at < ts) latest.set(zone, { zone, usdPerHour: text(it, "spotPrice"), at: ts });
+  }
+  return [...latest.values()];
+}
+
+// ---- SSM: the current official Ubuntu image ------------------------------------------------------------
+export async function ubuntuImage(ctx, creds, region, arch) {
+  const a = arch === "arm64" ? "arm64" : "amd64";
+  const d = await jsonCall(ctx, creds, {
+    service: "ssm", host: `ssm.${region}.amazonaws.com`, region, target: "AmazonSSM.GetParameter",
+    payload: { Name: `/aws/service/canonical/ubuntu/server/24.04/stable/current/${a}/hvm/ebs-gp3/ami-id` },
+  });
+  return d.Parameter.Value;
+}
+
+// ---- Pricing (served from us-east-1 for all regions) ---------------------------------------------------
+export async function priceProducts(ctx, creds, serviceCode, filters, maxPages = 5) {
+  const out = [];
+  let NextToken;
+  for (let page = 0; page < maxPages; page++) {
+    const d = await jsonCall(ctx, creds, {
+      service: "pricing", host: "api.pricing.us-east-1.amazonaws.com", region: "us-east-1", target: "AWSPriceListService.GetProducts",
+      payload: { ServiceCode: serviceCode, FormatVersion: "aws_v1", MaxResults: 100, Filters: Object.entries(filters).map(([Field, Value]) => ({ Type: "TERM_MATCH", Field, Value })), ...(NextToken && { NextToken }) },
+    });
+    for (const s of d.PriceList || []) out.push(typeof s === "string" ? JSON.parse(s) : s);
+    if (!d.NextToken) break;
+    NextToken = d.NextToken;
+  }
+  return out;
+}
+
+// ---- Service Quotas, Cost Explorer, S3, IAM simulator ---------------------------------------------------
+export async function serviceQuota(ctx, creds, region, quotaCode) {
+  const d = await jsonCall(ctx, creds, {
+    service: "servicequotas", host: `servicequotas.${region}.amazonaws.com`, region, target: "ServiceQuotasV20190624.GetServiceQuota",
+    payload: { ServiceCode: "ec2", QuotaCode: quotaCode },
+  });
+  return d.Quota?.Value ?? null;
+}
+
+export async function monthCost(ctx, creds) {
+  const now = ctx.now();
+  const start = `${now.toISOString().slice(0, 7)}-01`;
+  const tomorrow = new Date(now.getTime() + 86400_000).toISOString().slice(0, 10);
+  const d = await jsonCall(ctx, creds, {
+    service: "ce", host: "ce.us-east-1.amazonaws.com", region: "us-east-1", target: "AWSInsightsIndexService.GetCostAndUsage",
+    payload: {
+      TimePeriod: { Start: start, End: tomorrow }, Granularity: "MONTHLY", Metrics: ["UnblendedCost"],
+      Filter: { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
+    },
+  });
+  const amount = d.ResultsByTime?.[0]?.Total?.UnblendedCost?.Amount;
+  return amount === undefined ? null : { usd: amount, from: start, at: now.toISOString(), estimated: d.ResultsByTime[0].Estimated === true };
+}
+
+export async function s3Get(ctx, creds, region, bucket, key) {
+  const url = `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const { headers } = await sign({ method: "GET", url, region, service: "s3", credentials: creds, now: ctx.now() });
+  const r = await ctx.fetch(url, { method: "GET", headers });
+  if (r.status === 404) return null;
+  if (!r.ok) throw await xmlError("s3", r);
+  return r.text();
+}
+
+export async function simulate(ctx, creds, { roleArn, actions, resourceArns = ["*"], contextEntries = [] }) {
+  const params = { Action: "SimulatePrincipalPolicy", Version: "2010-05-08", PolicySourceArn: roleArn };
+  actions.forEach((a, i) => { params[`ActionNames.member.${i + 1}`] = a; });
+  resourceArns.forEach((r, i) => { params[`ResourceArns.member.${i + 1}`] = r; });
+  contextEntries.forEach((c, i) => {
+    params[`ContextEntries.member.${i + 1}.ContextKeyName`] = c.key;
+    params[`ContextEntries.member.${i + 1}.ContextKeyType`] = c.type || "string";
+    params[`ContextEntries.member.${i + 1}.ContextKeyValues.member.1`] = c.value;
+  });
+  const doc = await query(ctx, creds, { service: "iam", host: "iam.amazonaws.com", region: "us-east-1", params });
+  return items(find(doc, "EvaluationResults"), "member").map((m) => ({ action: text(m, "EvalActionName"), decision: text(m, "EvalDecision") }));
+}
+
+export async function roleExists(ctx, creds, roleName) {
+  try {
+    await query(ctx, creds, { service: "iam", host: "iam.amazonaws.com", region: "us-east-1", params: { Action: "GetRole", Version: "2010-05-08", RoleName: roleName } });
+    return true;
+  } catch (e) {
+    if (e.code === "NoSuchEntity") return false;
+    throw e;
+  }
+}
+
+export async function hasDefaultVpc(ctx, creds, region) {
+  const doc = await ec2(ctx, creds, region, { Action: "DescribeVpcs", "Filter.1.Name": "isDefault", "Filter.1.Value.1": "true" });
+  return items(find(doc, "vpcSet")).length > 0;
+}

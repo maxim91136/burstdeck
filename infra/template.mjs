@@ -14,9 +14,8 @@
 import { TYPE_NAMES, LIMITS } from "../src/shared/catalog.js";
 
 export const CANONICAL_OWNERS = ["099720109477", "amazon"]; // see Pitfall 2 in docs: Canonical images report "amazon"
-export const TAG = { managed: "burstdeck:managed", run: "burstdeck:run" };
-export const SUB = { start: "burstdeck:start", control: "burstdeck:control" };
-export const AUDIENCE = "sts.amazonaws.com";
+import { AUDIENCE, SUB, TAG } from "./constants.js";
+export { AUDIENCE, SUB, TAG };
 export const UBUNTU_PARAMS = ["amd64", "arm64"].map((a) => `/aws/service/canonical/ubuntu/server/24.04/stable/current/${a}/hvm/ebs-gp3/ami-id`);
 
 const arn = (service, resource, { region = true, account = true } = {}) => ({
