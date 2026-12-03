@@ -5,7 +5,8 @@ import { SAMPLE } from "./sample.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
-const preview = location.hash.startsWith("#preview");
+// The design preview on *.pages.dev has no backend, so it always shows the clearly labelled sample data.
+const preview = location.hash.startsWith("#preview") || location.hostname.endsWith(".pages.dev");
 const wide = matchMedia("(min-width: 900px)");
 const HOLD_MS = 1000;
 const ARM_MS = 8000;
