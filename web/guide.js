@@ -14,7 +14,7 @@ export const GUIDE = {
     {
       h: "Was in deinem AWS-Konto angelegt wird",
       p: [
-        "Die Einrichtung ist eine einzige CloudFormation-Vorlage. Das ist ein Bauplan, den AWS selbst ausführt. Du siehst vor dem Anlegen jede Zeile und kannst alles mit einem Klick wieder löschen.",
+        "Die Einrichtung ist eine CloudFormation-Vorlage. Das ist ein Bauplan, den AWS selbst ausführt. Du siehst vor dem Anlegen jede Zeile und kannst alles mit einem Klick wieder löschen. Das Monatsbudget kommt aus einer zweiten, kleinen Vorlage, weil AWS Budgets per Vorlage nicht in jeder Region anbietet. Wo das nicht geht, legst du es in der Budgets-Konsole an. Die Einrichtungsprüfung im Pult zeigt dir, ob es mit Not-Aus aktiv ist.",
         "Angelegt werden: zwei eng begrenzte Rollen (eine zum Starten, eine zum Beobachten und Löschen), eine Rolle für die Server selbst, ein privater, verschlüsselter Speicher für Ergebnisse, ein Monatsbudget mit Not-Aus und die Verbindung zu deinem Pult. In jeder erlaubten Region legt das Pult beim ersten Mal eine geschlossene Firewall-Gruppe an.",
         "Wenn du den Stack löschst, verschwindet alles, was er angelegt hat, bis auf den Ergebnisspeicher. Den behält AWS absichtlich, damit keine Ergebnisse aus Versehen verloren gehen. Ihn löschst du bei Bedarf selbst, ebenso die Firewall-Gruppen „…-closed“, die das Pult angelegt hat. Sie kosten nichts und lassen nichts herein.",
       ],
@@ -94,7 +94,7 @@ export const GUIDE = {
     {
       h: "What is created in your AWS account",
       p: [
-        "Setup is one CloudFormation template: a blueprint that AWS itself carries out. You can read every line before it is created, and delete all of it with one click.",
+        "Setup is a CloudFormation template: a blueprint that AWS itself carries out. You can read every line before it is created, and delete all of it with one click. The monthly budget comes from a second, small template, because AWS does not offer budgets in templates in every region. Where it does not, you create it in the Budgets console. The setup check in the panel shows whether it is active with its emergency stop.",
         "It creates two narrow roles (one to start, one to watch and delete), a role for the servers themselves, a private encrypted bucket for results, a monthly budget with an emergency stop, and the link to your panel. In each allowed region the panel creates a closed firewall group the first time it is needed.",
         "Deleting the stack removes everything it created except the results bucket. AWS keeps it on purpose, so no results are lost by accident. Delete it yourself when you no longer need it, along with the “…-closed” firewall groups the panel created. They cost nothing and let nothing in.",
       ],

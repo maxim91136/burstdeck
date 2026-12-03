@@ -22,15 +22,6 @@
         },
         {
           "Label": {
-            "default": "Cost guard"
-          },
-          "Parameters": [
-            "MonthlyBudgetUsd",
-            "BudgetEmail"
-          ]
-        },
-        {
-          "Label": {
             "default": "Options"
           },
           "Parameters": [
@@ -45,12 +36,6 @@
         },
         "Regions": {
           "default": "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region."
-        },
-        "MonthlyBudgetUsd": {
-          "default": "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start."
-        },
-        "BudgetEmail": {
-          "default": "Email for budget alerts (50, 80, 100 %)"
         },
         "ResultsRetentionDays": {
           "default": "Delete results after this many days"
@@ -70,17 +55,6 @@
     "Regions": {
       "Type": "CommaDelimitedList",
       "Default": "us-east-1,us-east-2,us-west-1,us-west-2,ca-central-1,sa-east-1,eu-central-1,eu-west-1,eu-west-2,eu-west-3,eu-north-1,ap-south-1,ap-northeast-1,ap-northeast-2,ap-northeast-3,ap-southeast-1,ap-southeast-2"
-    },
-    "MonthlyBudgetUsd": {
-      "Type": "Number",
-      "Default": 20,
-      "MinValue": 1,
-      "MaxValue": 100000
-    },
-    "BudgetEmail": {
-      "Type": "String",
-      "AllowedPattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
-      "ConstraintDescription": "an email address"
     },
     "ResultsRetentionDays": {
       "Type": "Number",
@@ -659,10 +633,18 @@
                 {
                   "Sid": "SetupCheckBudget",
                   "Effect": "Allow",
-                  "Action": "budgets:ViewBudget",
-                  "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly"
-                  }
+                  "Action": [
+                    "budgets:ViewBudget",
+                    "budgets:DescribeBudgetActionsForBudget"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly/action/*"
+                    }
+                  ]
                 }
               ]
             }
@@ -751,119 +733,6 @@
           {
             "Key": "burstdeck:managed",
             "Value": "true"
-          }
-        ]
-      }
-    },
-    "MonthlyBudget": {
-      "Type": "AWS::Budgets::Budget",
-      "Properties": {
-        "Budget": {
-          "BudgetName": {
-            "Fn::Sub": "${AWS::StackName}-monthly"
-          },
-          "BudgetType": "COST",
-          "TimeUnit": "MONTHLY",
-          "BudgetLimit": {
-            "Amount": {
-              "Ref": "MonthlyBudgetUsd"
-            },
-            "Unit": "USD"
-          },
-          "CostTypes": {
-            "IncludeCredit": false,
-            "IncludeRefund": false
-          }
-        },
-        "NotificationsWithSubscribers": [
-          {
-            "Notification": {
-              "NotificationType": "ACTUAL",
-              "ComparisonOperator": "GREATER_THAN",
-              "Threshold": 50,
-              "ThresholdType": "PERCENTAGE"
-            },
-            "Subscribers": [
-              {
-                "SubscriptionType": "EMAIL",
-                "Address": {
-                  "Ref": "BudgetEmail"
-                }
-              }
-            ]
-          },
-          {
-            "Notification": {
-              "NotificationType": "ACTUAL",
-              "ComparisonOperator": "GREATER_THAN",
-              "Threshold": 80,
-              "ThresholdType": "PERCENTAGE"
-            },
-            "Subscribers": [
-              {
-                "SubscriptionType": "EMAIL",
-                "Address": {
-                  "Ref": "BudgetEmail"
-                }
-              }
-            ]
-          },
-          {
-            "Notification": {
-              "NotificationType": "ACTUAL",
-              "ComparisonOperator": "GREATER_THAN",
-              "Threshold": 100,
-              "ThresholdType": "PERCENTAGE"
-            },
-            "Subscribers": [
-              {
-                "SubscriptionType": "EMAIL",
-                "Address": {
-                  "Ref": "BudgetEmail"
-                }
-              }
-            ]
-          }
-        ]
-      }
-    },
-    "BudgetStopAction": {
-      "Type": "AWS::Budgets::BudgetsAction",
-      "Properties": {
-        "BudgetName": {
-          "Ref": "MonthlyBudget"
-        },
-        "NotificationType": "ACTUAL",
-        "ActionType": "APPLY_IAM_POLICY",
-        "ActionThreshold": {
-          "Type": "PERCENTAGE",
-          "Value": 100
-        },
-        "ExecutionRoleArn": {
-          "Fn::GetAtt": [
-            "BudgetActionRole",
-            "Arn"
-          ]
-        },
-        "ApprovalModel": "AUTOMATIC",
-        "Definition": {
-          "IamActionDefinition": {
-            "PolicyArn": {
-              "Ref": "BudgetDenyPolicy"
-            },
-            "Roles": [
-              {
-                "Ref": "StartRole"
-              }
-            ]
-          }
-        },
-        "Subscribers": [
-          {
-            "Type": "EMAIL",
-            "Address": {
-              "Ref": "BudgetEmail"
-            }
           }
         ]
       }

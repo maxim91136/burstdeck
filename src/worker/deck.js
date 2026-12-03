@@ -567,6 +567,14 @@ export class Deck {
         }
       });
     }
+    await step(add, "budget", async () => {
+      const accountId = s.config.start.split(":")[4];
+      const g = await aws.budgetGuard(this.ctx, c, { accountId, name: s.config.budget });
+      if (!g) return `Missing: no budget "${s.config.budget}" yet. Create it with burstdeck-budget.json, or in the AWS Budgets console (see the guide).`;
+      const startRole = s.config.start.split("/").pop();
+      const stop = g.actions.find((x) => x.type === "APPLY_IAM_POLICY" && x.roles.includes(startRole) && /budget-stop$/.test(x.policy || "") && x.approval === "AUTOMATIC");
+      return stop ? `${g.limitUsd} USD per month; at 100 % AWS blocks new starts automatically.` : `Missing: the budget exists (${g.limitUsd} USD) but has no automatic stop for ${startRole}.`;
+    });
     await step(add, "spot-role", async () => (await aws.roleExists(this.ctx, c, "AWSServiceRoleForEC2Spot")) || "Missing. Only needed for Spot: update the stack with 'Create the Spot service role' = Yes.");
     await step(add, "start-role-is-narrow", async () => {
       const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["ec2:TerminateInstances", "iam:CreateUser", "ec2:AuthorizeSecurityGroupIngress", "s3:GetObject"] });

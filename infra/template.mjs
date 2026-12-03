@@ -10,7 +10,8 @@
 //     closed Burstdeck security group (no inbound rules, it cannot add any) once per allowed region
 //   - "server" role: write results to its own bucket, nothing else
 //   - a private, encrypted results bucket that expires old runs
-//   - a monthly budget that blocks new starts at 100 % (running servers stop at their own limit)
+//   - the pieces of the cost guard: the block policy and the role AWS Budgets uses to attach it. The budget
+//     itself is in budgetTemplate() below, because CloudFormation does not offer budgets in every region.
 //   - optionally the Spot service-linked role
 import { TYPE_NAMES, LIMITS } from "../src/shared/catalog.js";
 
@@ -199,8 +200,8 @@ export function controlPolicy() {
       {
         Sid: "SetupCheckBudget",
         Effect: "Allow",
-        Action: "budgets:ViewBudget",
-        Resource: arn("budgets", "budget/${AWS::StackName}-monthly", { region: false }),
+        Action: ["budgets:ViewBudget", "budgets:DescribeBudgetActionsForBudget"],
+        Resource: [arn("budgets", "budget/${AWS::StackName}-monthly", { region: false }), arn("budgets", "budget/${AWS::StackName}-monthly/action/*", { region: false })],
       },
     ],
   };
@@ -253,14 +254,11 @@ export function template() {
         ParameterGroups: [
           { Label: { default: "Your panel" }, Parameters: ["PanelUrl"] },
           { Label: { default: "Where servers may run" }, Parameters: ["Regions"] },
-          { Label: { default: "Cost guard" }, Parameters: ["MonthlyBudgetUsd", "BudgetEmail"] },
           { Label: { default: "Options" }, Parameters: ["ResultsRetentionDays", "CreateSpotServiceRole"] },
         ],
         ParameterLabels: {
           PanelUrl: { default: "Panel address (https://…, exactly as shown in your panel's setup screen)" },
           Regions: { default: "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region." },
-          MonthlyBudgetUsd: { default: "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start." },
-          BudgetEmail: { default: "Email for budget alerts (50, 80, 100 %)" },
           ResultsRetentionDays: { default: "Delete results after this many days" },
           CreateSpotServiceRole: { default: "Create the Spot service role? Choose No if this account has used Spot before." },
         },
@@ -269,8 +267,6 @@ export function template() {
     Parameters: {
       PanelUrl: { Type: "String", AllowedPattern: "^https://[a-z0-9.-]+$", ConstraintDescription: "https:// followed by the host name, no path, no trailing slash" },
       Regions: { Type: "CommaDelimitedList", Default: DEFAULT_REGIONS.join(",") },
-      MonthlyBudgetUsd: { Type: "Number", Default: 20, MinValue: 1, MaxValue: 100000 },
-      BudgetEmail: { Type: "String", AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", ConstraintDescription: "an email address" },
       ResultsRetentionDays: { Type: "Number", Default: 30, MinValue: 1, MaxValue: 3650 },
       CreateSpotServiceRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
     },
@@ -367,11 +363,59 @@ export function template() {
           Tags: tags,
         },
       },
+      SpotServiceRole: {
+        Type: "AWS::IAM::ServiceLinkedRole",
+        Condition: "CreateSpot",
+        Properties: { AWSServiceName: "spot.amazonaws.com", Description: "Lets EC2 launch Spot servers (one per account)." },
+      },
+    },
+    Outputs: {
+      PanelConnection: {
+        Description: "Paste this whole line into your panel's setup screen.",
+        Value: {
+          "Fn::Sub": [
+            "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
+            {
+              AllowedRegions: { "Fn::Join": [",", { Ref: "Regions" }] },
+              StartArn: { "Fn::GetAtt": ["StartRole", "Arn"] }, ControlArn: { "Fn::GetAtt": ["ControlRole", "Arn"] }, ProfileArn: { "Fn::GetAtt": ["ServerInstanceProfile", "Arn"] },
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
+/**
+ * The monthly budget with its emergency stop, as a second, small template. CloudFormation offers budgets
+ * only in some regions; where it does not, the same budget is created in the AWS Budgets console (the
+ * guide says how). Names follow the main stack, so this template needs only that stack's name.
+ */
+export function budgetTemplate() {
+  const role = (suffix) => ({ "Fn::Sub": `arn:\${AWS::Partition}:iam::\${AWS::AccountId}:role/\${BurstdeckStack}-${suffix}` });
+  return {
+    AWSTemplateFormatVersion: "2010-09-09",
+    Description: "Burstdeck cost guard: a monthly budget for this AWS account that blocks new Burstdeck starts at 100 %.",
+    Metadata: {
+      "AWS::CloudFormation::Interface": {
+        ParameterLabels: {
+          BurstdeckStack: { default: "Name of your Burstdeck stack" },
+          MonthlyBudgetUsd: { default: "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start." },
+          BudgetEmail: { default: "Email for budget alerts (50, 80, 100 %). AWS first sends a confirmation email." },
+        },
+      },
+    },
+    Parameters: {
+      BurstdeckStack: { Type: "String", Default: "burstdeck", AllowedPattern: "^[A-Za-z][A-Za-z0-9-]{0,127}$" },
+      MonthlyBudgetUsd: { Type: "Number", Default: 20, MinValue: 1, MaxValue: 100000 },
+      BudgetEmail: { Type: "String", AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", ConstraintDescription: "an email address" },
+    },
+    Resources: {
       MonthlyBudget: {
         Type: "AWS::Budgets::Budget",
         Properties: {
           Budget: {
-            BudgetName: name("monthly"),
+            BudgetName: { "Fn::Sub": "${BurstdeckStack}-monthly" },
             BudgetType: "COST",
             TimeUnit: "MONTHLY",
             BudgetLimit: { Amount: { Ref: "MonthlyBudgetUsd" }, Unit: "USD" },
@@ -391,29 +435,10 @@ export function template() {
           NotificationType: "ACTUAL",
           ActionType: "APPLY_IAM_POLICY",
           ActionThreshold: { Type: "PERCENTAGE", Value: 100 },
-          ExecutionRoleArn: { "Fn::GetAtt": ["BudgetActionRole", "Arn"] },
+          ExecutionRoleArn: role("budget-action"),
           ApprovalModel: "AUTOMATIC",
-          Definition: { IamActionDefinition: { PolicyArn: { Ref: "BudgetDenyPolicy" }, Roles: [{ Ref: "StartRole" }] } },
+          Definition: { IamActionDefinition: { PolicyArn: { "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BurstdeckStack}-budget-stop" }, Roles: [{ "Fn::Sub": "${BurstdeckStack}-start" }] } },
           Subscribers: [{ Type: "EMAIL", Address: { Ref: "BudgetEmail" } }],
-        },
-      },
-      SpotServiceRole: {
-        Type: "AWS::IAM::ServiceLinkedRole",
-        Condition: "CreateSpot",
-        Properties: { AWSServiceName: "spot.amazonaws.com", Description: "Lets EC2 launch Spot servers (one per account)." },
-      },
-    },
-    Outputs: {
-      PanelConnection: {
-        Description: "Paste this whole line into your panel's setup screen.",
-        Value: {
-          "Fn::Sub": [
-            "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
-            {
-              AllowedRegions: { "Fn::Join": [",", { Ref: "Regions" }] },
-              StartArn: { "Fn::GetAtt": ["StartRole", "Arn"] }, ControlArn: { "Fn::GetAtt": ["ControlRole", "Arn"] }, ProfileArn: { "Fn::GetAtt": ["ServerInstanceProfile", "Arn"] },
-            },
-          ],
         },
       },
     },

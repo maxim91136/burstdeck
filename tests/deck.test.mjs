@@ -197,10 +197,13 @@ test("setup check: green on a good account, names what is missing otherwise", as
   const again = await deck.setupCheck();
   assert.equal(aws.groups.size, 3, "an existing group is reused, not duplicated");
   assert.deepEqual(again.checks.filter((x) => !x.ok), []);
-  aws.spotRole = false; aws.noDefaultVpc.add("us-east-1"); aws.quota["L-1216C47A"] = 0;
+  aws.spotRole = false; aws.noDefaultVpc.add("us-east-1"); aws.quota["L-1216C47A"] = 0; aws.budget = null;
   c = await deck.setupCheck();
   assert.deepEqual(c.checks.filter((x) => !x.ok).map((x) => x.id).sort(),
-    ["network:us-east-1", "quota:eu-central-1", "quota:eu-north-1", "quota:us-east-1", "spot-role"]);
+    ["budget", "network:us-east-1", "quota:eu-central-1", "quota:eu-north-1", "quota:us-east-1", "spot-role"]);
+  aws.budget = { limit: "170.0", stop: false };
+  c = await deck.setupCheck();
+  assert.match(c.checks.find((x) => x.id === "budget").detail, /no automatic stop/);
   assert.match(c.checks.find((x) => x.id === "network:us-east-1").detail, /no default network \(VPC\) in us-east-1/);
 });
 

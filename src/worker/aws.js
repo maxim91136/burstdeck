@@ -215,6 +215,19 @@ export async function simulate(ctx, creds, { roleArn, actions, resourceArns = ["
   return items(find(doc, "EvaluationResults"), "member").map((m) => ({ action: text(m, "EvalActionName"), decision: text(m, "EvalDecision") }));
 }
 
+/** The budget and its actions, or null if there is no such budget. Budgets is served from us-east-1. */
+export async function budgetGuard(ctx, creds, { accountId, name }) {
+  const call = (target, payload) => jsonCall(ctx, creds, { service: "budgets", host: "budgets.amazonaws.com", region: "us-east-1", target: `AWSBudgetServiceGateway.${target}`, payload });
+  try {
+    const b = await call("DescribeBudget", { AccountId: accountId, BudgetName: name });
+    const a = await call("DescribeBudgetActionsForBudget", { AccountId: accountId, BudgetName: name });
+    return { limitUsd: b.Budget?.BudgetLimit?.Amount ?? null, actions: (a.Actions || []).map((x) => ({ type: x.ActionType, policy: x.Definition?.IamActionDefinition?.PolicyArn, roles: x.Definition?.IamActionDefinition?.Roles || [], approval: x.ApprovalModel })) };
+  } catch (e) {
+    if (e.code === "NotFoundException") return null;
+    throw e;
+  }
+}
+
 export async function roleExists(ctx, creds, roleName) {
   try {
     await query(ctx, creds, { service: "iam", host: "iam.amazonaws.com", region: "us-east-1", params: { Action: "GetRole", Version: "2010-05-08", RoleName: roleName } });

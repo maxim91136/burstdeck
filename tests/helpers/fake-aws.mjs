@@ -44,6 +44,7 @@ export class FakeAws {
     this.s3 = new Map();
     this.calls = [];
     this.budgetStopAttached = false;
+    this.budget = { limit: "20.0", stop: true }; // null: no budget created
     this.scp = null; // e.g. "spot" to simulate an organization policy that blocks Spot
     this.spotRole = true;
     this.defaultVpc = true;
@@ -96,6 +97,7 @@ export class FakeAws {
     if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "3.17", Unit: "USD" } }, Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) return this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
     if (host === "iam.amazonaws.com") return this.iam(session, new URLSearchParams(body));
+    if (host === "budgets.amazonaws.com") return this.budgets(session, JSON.parse(body), init.headers["x-amz-target"]);
     throw new Error(`fake AWS: unexpected host ${host}`);
   }
 
@@ -249,6 +251,17 @@ export class FakeAws {
     if (!this.allowed(session, "s3:GetObject", `arn:aws:s3:::${bucket}/${key}`)) return xmlErr(403, "AccessDenied", "Access Denied");
     const v = this.s3.get(`${bucket}/${key}`);
     return v === undefined ? xmlErr(404, "NoSuchKey", "The specified key does not exist.") : new Response(v, { status: 200 });
+  }
+
+  budgets(session, req, target) {
+    const name = req.BudgetName;
+    const arn = `arn:aws:budgets::${ACC}:budget/${name}`;
+    if (target.endsWith("DescribeBudget")) {
+      if (!this.allowed(session, "budgets:ViewBudget", arn)) return jsonRes({ __type: "AccessDeniedException" }, 400);
+      return this.budget ? jsonRes({ Budget: { BudgetName: name, BudgetLimit: { Amount: this.budget.limit, Unit: "USD" } } }) : jsonRes({ __type: "NotFoundException", Message: "no budget" }, 400);
+    }
+    if (!this.allowed(session, "budgets:DescribeBudgetActionsForBudget", `${arn}/action/x`)) return jsonRes({ __type: "AccessDeniedException" }, 400);
+    return jsonRes({ Actions: this.budget?.stop ? [{ ActionType: "APPLY_IAM_POLICY", ApprovalModel: "AUTOMATIC", Definition: { IamActionDefinition: { PolicyArn: `arn:aws:iam::${ACC}:policy/bd-budget-stop`, Roles: ["bd-start"] } } }] : [] });
   }
 
   iam(session, p) {
