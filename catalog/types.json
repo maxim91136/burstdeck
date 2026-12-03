@@ -1,0 +1,45 @@
+{
+  "_about": "The one list of server types Burstdeck can start. Everything else (IAM policies, CloudFormation, the panel, price quotes) is generated from or checked against this file. Every family here has one physical core per vCPU (no SMT), so price per vCPU is price per core. Prices are never stored here: they are fetched live from AWS and shown with their timestamp.",
+  "families": {
+    "c7a": { "label": "Compute, AMD EPYC (4th gen)", "arch": "x86_64", "coresPerVcpu": 1 },
+    "m7a": { "label": "General purpose, AMD EPYC (4th gen)", "arch": "x86_64", "coresPerVcpu": 1 },
+    "r7a": { "label": "Memory, AMD EPYC (4th gen)", "arch": "x86_64", "coresPerVcpu": 1 },
+    "c7g": { "label": "Compute, AWS Graviton3", "arch": "arm64", "coresPerVcpu": 1 },
+    "m7g": { "label": "General purpose, AWS Graviton3", "arch": "arm64", "coresPerVcpu": 1 }
+  },
+  "types": [
+    { "type": "c7a.medium", "vcpu": 1, "memGiB": 2 },
+    { "type": "c7a.large", "vcpu": 2, "memGiB": 4 },
+    { "type": "c7a.xlarge", "vcpu": 4, "memGiB": 8 },
+    { "type": "c7a.2xlarge", "vcpu": 8, "memGiB": 16 },
+    { "type": "c7a.4xlarge", "vcpu": 16, "memGiB": 32 },
+    { "type": "c7a.8xlarge", "vcpu": 32, "memGiB": 64 },
+    { "type": "c7a.16xlarge", "vcpu": 64, "memGiB": 128 },
+    { "type": "c7a.24xlarge", "vcpu": 96, "memGiB": 192 },
+    { "type": "c7a.32xlarge", "vcpu": 128, "memGiB": 256 },
+    { "type": "c7a.48xlarge", "vcpu": 192, "memGiB": 384 },
+    { "type": "c7a.metal-48xl", "vcpu": 192, "memGiB": 384 },
+    { "type": "m7a.large", "vcpu": 2, "memGiB": 8 },
+    { "type": "m7a.2xlarge", "vcpu": 8, "memGiB": 32 },
+    { "type": "m7a.8xlarge", "vcpu": 32, "memGiB": 128 },
+    { "type": "m7a.16xlarge", "vcpu": 64, "memGiB": 256 },
+    { "type": "m7a.48xlarge", "vcpu": 192, "memGiB": 768 },
+    { "type": "r7a.large", "vcpu": 2, "memGiB": 16 },
+    { "type": "r7a.4xlarge", "vcpu": 16, "memGiB": 128 },
+    { "type": "r7a.16xlarge", "vcpu": 64, "memGiB": 512 },
+    { "type": "c7g.medium", "vcpu": 1, "memGiB": 2 },
+    { "type": "c7g.large", "vcpu": 2, "memGiB": 4 },
+    { "type": "c7g.2xlarge", "vcpu": 8, "memGiB": 16 },
+    { "type": "c7g.8xlarge", "vcpu": 32, "memGiB": 64 },
+    { "type": "c7g.16xlarge", "vcpu": 64, "memGiB": 128 },
+    { "type": "c7g.metal", "vcpu": 64, "memGiB": 128 },
+    { "type": "m7g.large", "vcpu": 2, "memGiB": 8 },
+    { "type": "m7g.4xlarge", "vcpu": 16, "memGiB": 64 },
+    { "type": "m7g.16xlarge", "vcpu": 64, "memGiB": 256 }
+  ],
+  "limits": {
+    "maxHours": 72,
+    "minDiskGiB": 8,
+    "maxDiskGiB": 1000
+  }
+}

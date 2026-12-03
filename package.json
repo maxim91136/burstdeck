@@ -1,0 +1,13 @@
+{
+  "name": "burstdeck",
+  "private": true,
+  "type": "module",
+  "description": "Burst compute on your own AWS account: price first, explicit approval, self-deleting servers, no stored keys.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check && node scripts/scan.mjs && node --test \"tests/**/*.test.mjs\"",
+    "test": "npm run check"
+  }
+}

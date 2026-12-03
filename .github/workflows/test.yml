@@ -1,0 +1,23 @@
+name: test
+# Runs the same checks as `npm test` on every push and pull request. No secrets, read-only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: npm test
+      - name: Lint the CloudFormation template
+        run: |
+          if [ -f infra/burstdeck.yaml ]; then
+            pipx run --spec cfn-lint==1.61.0 cfn-lint infra/burstdeck.yaml
+          fi
