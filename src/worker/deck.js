@@ -343,7 +343,15 @@ export class Deck {
     return run;
   }
 
-  // ---- the watchdog (every 5 minutes) --------------------------------------------------------------------------
+  // ---- the watchdog --------------------------------------------------------------------------------------------
+  /** How soon the watchdog should look again: "soon" (5 min) while a run is waiting or active, "idle" (a slow
+   *  sweep for stray servers) once connected, null before that. Read-only. */
+  async watch() {
+    const s = await this.load();
+    if (!s.config) return null;
+    return Object.values(s.runs).some((r) => r.state === "requested" || ACTIVE.has(r.state)) ? "soon" : "idle";
+  }
+
   async reconcile() {
     const s = await this.load();
     if (!s.config) return { skipped: "not configured" };

@@ -21,6 +21,5 @@
   },
   "durable_objects": { "bindings": [{ "name": "DECK", "class_name": "DeckObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DeckObject"] }],
-  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true }
 }

@@ -216,3 +216,18 @@ test("month-to-date cost is cached for 6 hours (each call costs money at AWS)", 
   const b = await deck.spend();
   assert.notEqual(a.at, b.at);
 });
+
+test("watchdog rhythm: nothing before connecting, fast while a run waits or runs, slow otherwise", async () => {
+  const bare = await setup({ connect: false }).catch(() => null);
+  if (bare) assert.equal(await bare.deck.watch(), null);
+  const { deck, aws, clock } = await setup();
+  assert.equal(await deck.watch(), "idle");
+  const run = await deck.request("hello");
+  assert.equal(await deck.watch(), "soon", "a waiting request must expire on time");
+  await deck.reject(run.id);
+  assert.equal(await deck.watch(), "idle");
+  const r2 = await deck.request("hello");
+  await deck.approve(r2.id, r2.terms);
+  assert.equal(await deck.watch(), "soon");
+  clock.add(60_000); aws.advance();
+});
