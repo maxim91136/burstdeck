@@ -86,7 +86,7 @@ a { color: var(--text); text-underline-offset: 3px; text-decoration-thickness: 1
 .sound {
   position: absolute; z-index: 4; right: 0.75rem; top: 0.75rem; display: flex; align-items: center; gap: 0.45rem;
   min-height: 36px; border: 0; border-radius: 999px; padding: 0 0.85rem 0 0.7rem;
-  background: rgba(12, 20, 19, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--text);
+  background: rgba(12, 20, 19, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #f2f5f3;
   font-size: 0.875rem; font-weight: 600;
 }
 .sound::before { content: ""; position: absolute; inset: -4px; } /* 44 px touch target */
@@ -348,3 +348,76 @@ details[open] > summary .chev svg { transform: rotate(0deg); }
   .lamp, .ledbar i, .seg .on { forced-color-adjust: none; }
   .key, .reject, .lang, .sound, .module > summary { border: 1px solid ButtonText; }
 }
+
+/* ======================================================================================
+   Skins. Same console, three looks. "labor" is the base above; the others only change
+   colour, material and ornament. Chosen on the console; default follows the system
+   (light appearance -> studio, dark -> labor).
+   ====================================================================================== */
+.sample-tag {
+  display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 999px; vertical-align: 0.12em;
+  font-size: 0.6875rem; font-weight: 650; letter-spacing: 0; background: rgba(255, 176, 0, 0.16); color: #ffd27a;
+}
+.skins { display: inline-grid; grid-auto-flow: column; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4); }
+.skin { position: relative; width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+.skin::before { content: ""; position: absolute; inset: -9px; } /* 44 px touch target */
+.skin[data-skin="labor"] { background: linear-gradient(135deg, #5a7a73 50%, #f2c200 50%); }
+.skin[data-skin="studio"] { background: linear-gradient(135deg, #eef0f1 50%, #b9c0c6 50%); }
+.skin[data-skin="nacht"] { background: linear-gradient(135deg, #2a3a5c 50%, #8ab4ff 50%); }
+.skin[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--focus), inset 0 0 0 1.5px rgba(255, 255, 255, 0.5); }
+.strip-controls { display: flex; align-items: center; gap: 0.625rem; }
+
+/* ---------- Studio: light, calm aluminium; easy on the eyes (no pure white) ---------- */
+[data-skin="studio"] {
+  --paint: #e4e7e8; --paint-2: #f1f3f3; --paint-lo: #c7cdd0; --well: #f8f9f9; --well-line: rgba(0, 0, 0, 0.08);
+  --plate: #2a2d2f; --engrave: #f5f6f6; --text: #1d1f20; --text-2: #50565a; --focus: #0a66d9;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 14px 30px -18px rgba(30, 40, 50, 0.35), 0 2px 6px -2px rgba(30, 40, 50, 0.15);
+  color-scheme: light;
+}
+[data-skin="studio"] body { background: radial-gradient(120% 60% at 50% -10%, #fafbfb, transparent 60%), linear-gradient(180deg, #e7eaeb, #dde1e3) fixed; }
+[data-skin="studio"] html, html[data-skin="studio"] { background: #dde1e3; }
+[data-skin="studio"] .module { background: linear-gradient(180deg, #f6f7f7, #eceeef); }
+[data-skin="studio"] .module::before, [data-skin="studio"] .module::after { display: none; }
+[data-skin="studio"] .window { border-color: #cfd5d8; box-shadow: inset 0 0 0 1.5px #b9c1c5, 0 18px 40px -22px rgba(30, 40, 50, 0.45); }
+[data-skin="studio"] .sill { height: 4px; background: linear-gradient(180deg, #d8dde0, #b6bec2); }
+[data-skin="studio"] .wordmark { background: #f6f7f7; color: #1d1f20; }
+[data-skin="studio"] .plate { box-shadow: none; }
+[data-skin="studio"] .chev { background: rgba(0, 0, 0, 0.06); box-shadow: none; }
+[data-skin="studio"] .chev svg { stroke: var(--text); }
+[data-skin="studio"] .well { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
+[data-skin="studio"] .ticket-price.well { background: #1c2120; color: #f2f5f3; }
+[data-skin="studio"] .ticket-price .label { color: #c9d6d1; }
+[data-skin="studio"] .strip .money .digits { background: #1c2120; padding: 4px 8px; border-radius: 8px; height: 32px; }
+[data-skin="studio"] .run-cost, [data-skin="studio"] .rows .right, [data-skin="studio"] .board li:first-child .type { color: #9a5b00; }
+[data-skin="studio"] .ledbar i, [data-skin="studio"] .board .bar i { background: rgba(0, 0, 0, 0.08); }
+[data-skin="studio"] .ledbar i.used { background: #22a35e; box-shadow: none; }
+[data-skin="studio"] .ledbar i.late, [data-skin="studio"] .board .bar i.on { background: #e39500; box-shadow: none; }
+[data-skin="studio"] .key { background: #ffffff; color: var(--text); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08); }
+[data-skin="studio"] .key.light { background: #0a66d9; color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+[data-skin="studio"] .reject { color: var(--text); box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.25); }
+[data-skin="studio"] .langs, [data-skin="studio"] .skins { background: rgba(0, 0, 0, 0.07); box-shadow: none; }
+[data-skin="studio"] .lang[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+[data-skin="studio"] .skin { box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.2); }
+[data-skin="studio"] .preview-note { background: #fff4dc; color: #6b4300; box-shadow: inset 0 0 0 1px #e8c77a; }
+[data-skin="studio"] .sample-tag { background: #fff0cc; color: #6b4300; }
+[data-skin="studio"] .ticket-note { color: #8a5600; }
+[data-skin="studio"] .field code, [data-skin="studio"] .steps textarea { background: #fff; color: #0b6b3a; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+[data-skin="studio"] .steps > li::before { background: #2a2d2f; color: #fff; }
+[data-skin="studio"] .confirm { background: #ffecea; }
+[data-skin="studio"] .lamp[data-on=""] { background: #c9cfd2; }
+[data-skin="studio"] .lamp[data-on="green"] { background: #22a35e; box-shadow: 0 0 6px rgba(34, 163, 94, 0.6); }
+
+/* ---------- Nacht: calm deep blue, no ornament ---------- */
+[data-skin="nacht"] {
+  --paint: #1c2536; --paint-2: #222d42; --paint-lo: #121826; --well: #0f1522; --well-line: rgba(255, 255, 255, 0.07);
+  --plate: #d6e0ff; --engrave: #111827; --text: #eef2fb; --text-2: #b3bdd4; --focus: #8ab4ff;
+}
+[data-skin="nacht"] body { background: radial-gradient(120% 60% at 50% -10%, rgba(138, 180, 255, 0.08), transparent 60%), linear-gradient(180deg, #1c2536, #141b2a) fixed; }
+html[data-skin="nacht"] { background: #141b2a; }
+[data-skin="nacht"] .module { background: linear-gradient(180deg, #243049, #1f2a40); }
+[data-skin="nacht"] .module::before, [data-skin="nacht"] .module::after { display: none; }
+[data-skin="nacht"] .window { border-color: #1a2335; }
+[data-skin="nacht"] .sill { height: 3px; background: linear-gradient(90deg, transparent, #8ab4ff, transparent); opacity: 0.6; }
+[data-skin="nacht"] .wordmark { background: #d6e0ff; }
+[data-skin="nacht"] .key.light { background: linear-gradient(180deg, #e3eaff, #c4d2fb); box-shadow: 0 1px 0 #fff inset, 0 3px 0 #7c8bb3, 0 6px 12px -6px rgba(0, 0, 0, 0.5); }
+[data-skin="nacht"] .key { background: linear-gradient(180deg, #2c3852, #1d2539); }

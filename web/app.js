@@ -14,6 +14,13 @@ const HOLD_MS = 1000;
 const ARM_MS = 8000;
 let state = null;
 let lang = pickLang();
+const SKINS = ["labor", "studio", "nacht"];
+function pickSkin() {
+  try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
+  return matchMedia("(prefers-color-scheme: light)").matches ? "studio" : "labor";
+}
+let skin = pickSkin();
+document.documentElement.dataset.skin = skin;
 let T = texts(lang);
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 
@@ -142,11 +149,17 @@ function langSwitch() {
     `<button class="lang" data-act="lang" data-lang="${l}" aria-pressed="${l === lang}">${l.toUpperCase()}</button>`).join("")}</span>`;
 }
 
+function skinSwitch() {
+  return `<span class="skins" role="group" aria-label="${T.skinLabel}">${SKINS.map((k) =>
+    `<button class="skin" data-act="skin" data-skin="${k}" aria-pressed="${k === skin}" aria-label="${T.skins[k]}" title="${T.skins[k]}"></button>`).join("")}</span>`;
+}
+const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</span>` : "");
+
 function strip(s) {
   const m = s.spend
     ? `<span class="unit">${T.monthCost(time(s.spend.at))}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
     : `<button class="key" data-act="spend">${T.showMonthCost}</button>`;
-  return `<div class="module m-strip"><div class="strip"><span class="region">AWS ${esc(s.region)}</span>${langSwitch()}<span class="money">${m}</span></div></div>`;
+  return `<div class="module m-strip"><div class="strip"><span class="region">AWS ${esc(s.region)}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
 }
 
 function ticket(r) {
@@ -154,7 +167,7 @@ function ticket(r) {
   const stale = Date.parse(state.now) - Date.parse(r.quotedAt) > 10 * 60_000;
   return `
   <div class="ticket" data-id="${r.id}">
-    <div class="ticket-head"><h3 class="ticket-name">${esc(r.recipeName)}</h3></div>
+    <div class="ticket-head"><h3 class="ticket-name">${esc(r.recipeName)}${sampleTag(r)}</h3></div>
     <div class="ticket-grid">
       <div class="ticket-price well">
         <span class="label">${T.atMost}</span>
@@ -194,7 +207,7 @@ function running(r) {
   return `<details class="run well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary>
       <span class="lamp" data-on="${TONE[r.state] || ""}"></span>
-      <h3 class="run-name">${esc(r.recipeName)}</h3>
+      <h3 class="run-name">${esc(r.recipeName)}${sampleTag(r)}</h3>
       <span class="run-cost">${money(r.spentCentsUpTo ?? 0)} <span class="of">${T.of} ${money(r.maxCents)}</span></span>
       <span class="ledbar" role="img" aria-label="${T.percentUsed(Math.round(used * 100), r.hours)}">${cells}</span>
       <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
@@ -211,7 +224,7 @@ function running(r) {
 function recipes(s) {
   if (!s.recipes.length) return `<p class="quiet-empty well">${T.noRecipes}</p>`;
   return `<ul class="rows well">${s.recipes.map((r) => `
-    <li><p class="name">${esc(r.name)}</p><p class="meta">${esc(r.type)}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
+    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(r.type)}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>`;
 }
 
@@ -228,7 +241,7 @@ function board(s) {
 
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
-  return `<ul class="rows well">${runs.slice(0, 12).map((r) => `<li><p class="name">${esc(r.recipeName)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
+  return `<ul class="rows well">${runs.slice(0, 12).map((r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span></li>`).join("")}</ul>`;
 }
 
@@ -240,7 +253,7 @@ function setup() {
   const panel = location.origin;
   const dl = `<a href="burstdeck.json" download>${T.downloadTemplate}</a>`;
   const cf = `<a href="https://console.aws.amazon.com/cloudformation/home#/stacks/create" target="_blank" rel="noopener">${T.openCf}</a>`;
-  return `<div class="module m-strip"><div class="strip"><span class="region">${T.labNotConnected}</span>${langSwitch()}</div></div>` + module("setup", {
+  return `<div class="module m-strip"><div class="strip"><span class="region">${T.labNotConnected}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span></div></div>` + module("setup", {
     title: T.connect, lamp: "red", count: T.threeSteps, cls: "m-setup", defaultOpen: true,
     body: `<ol class="steps well">
       <li><h3>${T.step1}</h3><p>${T.step1Text(dl, cf)}</p>
@@ -351,6 +364,11 @@ main.addEventListener("click", async (e) => {
   if (!b) return;
   if (b.dataset.act === "arm") { e.preventDefault(); arm(b); return; }
   if (b.dataset.act === "lang") { lang = b.dataset.lang; T = texts(lang); saveLang(lang); render(); return; }
+  if (b.dataset.act === "skin") {
+    skin = b.dataset.skin; document.documentElement.dataset.skin = skin;
+    try { localStorage.setItem("burstdeck-skin", skin); } catch { /* storage may be blocked */ }
+    render(); loadFilm(); switchSound(); main.querySelector(`[data-act=skin][data-skin=${skin}]`)?.focus(); return;
+  }
   const id = b.dataset.id;
   b.disabled = true;
   try {
@@ -388,28 +406,38 @@ async function refresh() {
   }
 }
 
-// ---------- the film behind the glass ----------
+// ---------- the film behind the glass (one per style) ----------
 // Two copies of the same clip take turns: shortly before one ends, the other starts from the beginning and
 // fades in. Browsers stall for a moment when a single video loops; with two there is no visible seam.
 const films = [...document.querySelectorAll(".lab-film")];
 const FADE_S = 0.6;
-function setupFilm() {
+let filmRun = 0; // bumps on every style change, so an old loop stops itself
+let active = films[0];
+function loadFilm() {
+  if (films.length !== 2) return;
+  const run = ++filmRun;
   const [a, b] = films;
-  let active = a, ready = 0;
-  const onReady = () => {
-    if (++ready < films.length) return;
-    $("#window").classList.add("has-film");
-    a.hidden = false; b.hidden = false; a.style.opacity = "1"; b.style.opacity = "0";
-    $("#sound").hidden = false;
-    if (!calm.matches) a.play().catch(() => {});
-    requestAnimationFrame(watch);
-  };
+  $("#window").classList.remove("has-film");
+  let ready = 0;
   for (const v of films) {
-    v.addEventListener("canplaythrough", onReady, { once: true });
-    v.addEventListener("error", () => { for (const f of films) f.remove(); }, true);
+    v.pause(); v.hidden = true;
+    v.oncanplaythrough = () => {
+      v.oncanplaythrough = null;
+      if (run !== filmRun || ++ready < 2) return;
+      $("#window").classList.add("has-film");
+      a.hidden = false; b.hidden = false; a.style.opacity = "1"; b.style.opacity = "0";
+      $("#sound").hidden = false;
+      active = a;
+      if (!calm.matches) a.play().catch(() => {});
+      requestAnimationFrame(watch);
+    };
+    v.onerror = () => { v.hidden = true; $("#window").classList.remove("has-film"); };
+    v.poster = `lab/${skin}.jpg`;
+    v.src = `lab/${skin}.mp4`;
     v.load();
   }
   const watch = () => {
+    if (run !== filmRun) return;
     if (!active.paused && active.duration && active.duration - active.currentTime < FADE_S) {
       const next = active === a ? b : a, prev = active;
       next.currentTime = 0;
@@ -418,16 +446,16 @@ function setupFilm() {
     }
     requestAnimationFrame(watch);
   };
-  calm.addEventListener("change", () => (calm.matches ? active.pause() : active.play().catch(() => {})));
 }
-if (films.length === 2) setupFilm();
+calm.addEventListener("change", () => (calm.matches ? active.pause() : active.play().catch(() => {})));
+loadFilm();
 
 // ---------- the sound: off until switched on, gapless through Web Audio ----------
 const soundBtn = $("#sound");
 let audio = null; // { ctx, gain, src }
 async function soundOn() {
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const data = await fetch("lab/hum.wav").then((r) => r.arrayBuffer());
+  const data = await fetch(`lab/${skin}.wav`).then((r) => r.arrayBuffer());
   const buffer = await ctx.decodeAudioData(data);
   const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(ctx.destination);
   const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true; src.connect(gain); src.start();
@@ -448,6 +476,11 @@ soundBtn.addEventListener("click", async () => {
   soundBtn.setAttribute("aria-pressed", String(on));
   try { if (on) await soundOn(); else soundOff(); } catch { soundBtn.setAttribute("aria-pressed", "false"); }
 });
+async function switchSound() { // a new style brings its own room tone
+  if (!audio) return;
+  soundOff();
+  try { await soundOn(); } catch { soundBtn.setAttribute("aria-pressed", "false"); }
+}
 
 // ---------- preview with sample data (design review only, clearly labelled) ----------
 function previewApi(path) {
