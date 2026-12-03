@@ -342,11 +342,12 @@ function readDraft() {
   });
 }
 
-const slug = (n) => (n || "rezept").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
+const slug = (n) => (n || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
 
 function recipeFromDraft() {
   const d = draft;
-  const id = [slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
+  const id = [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
   return {
     id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
     workdir: (d.workdir || ".").trim() || ".",
