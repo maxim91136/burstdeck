@@ -1,0 +1,152 @@
+#!/bin/bash
+shutdown -h +__MINUTES__ "Burstdeck: hard time limit reached" # FIRST LINE OF WORK. Never move anything above it.
+# Burstdeck boot script. Passed to the server as EC2 user data; the panel fills in the two placeholders.
+#
+# The server is started with "shutdown behavior: terminate", so every shutdown deletes it.
+# Safety, in this order:
+#   1. The hard limit above is set before anything else can fail.
+#   2. The job runs as an unprivileged user that cannot reach the instance metadata service,
+#      so the job itself never holds AWS credentials.
+#   3. Results, progress and the log are saved to S3 every 5 minutes, at once when AWS announces a
+#      Spot interruption, when the server is stopped from outside, and 5 minutes before the hard limit.
+#   4. Any failure saves what exists and shuts down. A server never waits idle.
+# The panel also checks every few minutes and terminates any Burstdeck server that is past its limit.
+
+MINUTES=__MINUTES__
+SPEC_B64="__SPEC__"
+HOME_DIR="${BURSTDECK_HOME:-/opt/burstdeck}"
+LOG="${BURSTDECK_LOG:-/var/log/burstdeck.log}"
+IMDS="${BURSTDECK_IMDS:-http://169.254.169.254}"
+SAVE_EVERY="${BURSTDECK_SAVE_EVERY:-300}"
+TICK="${BURSTDECK_TICK:-10}"
+RUNNER_HOME="${BURSTDECK_RUNNER_HOME:-/home/runner}"
+# The BURSTDECK_* variables above exist only for the tests (tests/boot.test.mjs); on a real server none is set.
+
+exec >> "$LOG" 2>&1
+set -u
+export DEBIAN_FRONTEND=noninteractive
+STARTED=$(date +%s)
+DEADLINE=$((STARTED + ${BURSTDECK_LIMIT_SECONDS:-$((MINUTES * 60))} - ${BURSTDECK_GRACE:-300}))
+mkdir -p "$HOME_DIR"
+cd "$HOME_DIR" || exit 1
+
+SPEC=$(printf '%s' "$SPEC_B64" | base64 -d)
+spec() { python3 -c 'import json,sys
+v = json.loads(sys.argv[1]).get(sys.argv[2], "")
+print("\n".join(v) if isinstance(v, list) else v)' "$SPEC" "$1"; }
+
+RUN_ID=$(spec runId)
+BUCKET=$(spec bucket)
+REGION=$(spec region)
+REPO=$(spec repo)
+COMMIT=$(spec commit)
+WORKDIR=$(spec workdir)
+PROGRESS=$(spec progressFile)
+spec setup > setup.sh
+spec run > run.sh
+spec outputs > outputs.txt
+DEST="s3://$BUCKET/runs/$RUN_ID"
+AWS=aws
+PHASE=booting
+EXIT_CODE=""
+DETAIL=""
+
+log() { echo "$(date -u +%FT%TZ) $*"; }
+
+# --- status for the panel ---------------------------------------------------------------------------
+status_json() {
+  local progress=""
+  [ -n "$PROGRESS" ] && [ -f "repo/$WORKDIR/$PROGRESS" ] && progress=$(tail -n 1 "repo/$WORKDIR/$PROGRESS" | cut -c1-200)
+  python3 -c 'import json,sys,time
+a = sys.argv[1:]
+print(json.dumps({"runId": a[0], "phase": a[1], "exitCode": int(a[2]) if a[2] else None, "detail": a[3],
+  "progress": a[4], "commit": a[5], "startedAt": int(a[6]), "updatedAt": int(time.time())}))' \
+    "$RUN_ID" "$PHASE" "$EXIT_CODE" "$DETAIL" "$progress" "$(git -C repo rev-parse HEAD 2>/dev/null)" "$STARTED"
+}
+
+save() {
+  # Results first, then status: the panel never shows "done" before the results are there.
+  if [ -d "repo/$WORKDIR" ] && [ -s outputs.txt ]; then
+    ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" > "$HOME_DIR/files.txt" <<'PY'
+import glob, os, sys
+seen = set()
+for pattern in open(sys.argv[1]).read().split("\n"):
+    for p in glob.glob(pattern, recursive=True) if pattern else []:
+        if os.path.isfile(p) and not os.path.islink(p) and p not in seen:
+            seen.add(p); print(p)
+PY
+    )
+    if [ -s files.txt ]; then
+      tar -czf results.tar.gz -C "repo/$WORKDIR" -T files.txt && $AWS s3 cp results.tar.gz "$DEST/results.tar.gz" --only-show-errors --region "$REGION"
+    fi
+  fi
+  tail -c 1000000 "$LOG" > log.txt; $AWS s3 cp log.txt "$DEST/log.txt" --only-show-errors --region "$REGION"
+  status_json > status.json; $AWS s3 cp status.json "$DEST/status.json" --only-show-errors --region "$REGION"
+}
+
+finish() { # finish <phase> <exit code> <detail>
+  PHASE=$1; EXIT_CODE=$2; DETAIL=$3
+  log "finish: $PHASE ($DETAIL)"
+  save
+  shutdown -h now "Burstdeck: $PHASE"
+  exit 0
+}
+
+meta_token() { curl -s -X PUT "$IMDS/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600"; }
+spot_interruption() {
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "X-aws-ec2-metadata-token: $(meta_token)" "$IMDS/latest/meta-data/spot/instance-action")" = "200" ]
+}
+
+log "Burstdeck run $RUN_ID, commit $COMMIT, hard limit $MINUTES min"
+
+# --- tools --------------------------------------------------------------------------------------------
+PHASE=installing
+apt-get update -q && apt-get install -y -q git curl ca-certificates python3 tar
+if ! command -v aws > /dev/null 2>&1; then snap install aws-cli --classic && AWS=/snap/bin/aws; fi
+if ! $AWS --version > /dev/null 2>&1; then log "AWS CLI missing, cannot save results. Stopping."; shutdown -h now; exit 1; fi
+save
+
+# The job user: no sudo, and no route to the metadata service (so no AWS credentials).
+id runner > /dev/null 2>&1 || useradd --create-home --shell /bin/bash runner
+iptables -A OUTPUT -m owner --uid-owner runner -d 169.254.169.254 -j REJECT || finish failed "" "could not isolate the job from instance credentials"
+as_runner() { runuser -u runner -- env -i HOME="$RUNNER_HOME" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 bash -c "$1"; }
+
+# --- code at exactly the approved commit ------------------------------------------------------------
+PHASE=cloning; save
+mkdir -p repo && git -C repo init -q && git -C repo remote add origin "$REPO"
+if ! git -C repo fetch -q --depth 1 origin "$COMMIT"; then
+  git -C repo fetch -q origin || finish failed "" "could not fetch the repository"
+fi
+git -C repo -c advice.detachedHead=false checkout -q "$COMMIT" || finish failed "" "commit not found in the repository"
+[ "$(git -C repo rev-parse HEAD)" = "$COMMIT" ] || finish failed "" "checked-out commit differs from the approved one"
+[ -d "repo/$WORKDIR" ] || finish failed "" "workdir does not exist at this commit"
+chown -R runner:runner repo
+
+# --- setup (root, may install packages) --------------------------------------------------------------
+if [ -s setup.sh ]; then
+  PHASE=setup; save
+  ( cd "repo/$WORKDIR" && bash "$HOME_DIR/setup.sh" ) || finish failed "" "setup command failed"
+  chown -R runner:runner repo
+fi
+
+# --- the job ----------------------------------------------------------------------------------------
+PHASE=running; save
+cp run.sh "$RUNNER_HOME/.burstdeck-run.sh" && chown runner:runner "$RUNNER_HOME/.burstdeck-run.sh" || finish failed "" "could not hand the job to the job user"
+as_runner "cd '$HOME_DIR/repo/$WORKDIR' && exec bash '$RUNNER_HOME/.burstdeck-run.sh'" &
+JOB=$!
+trap 'log "stopped from outside"; kill -INT "$JOB" 2>/dev/null; sleep "$TICK"; finish stopped "" "stopped from outside"' TERM
+
+ELAPSED=0
+while kill -0 "$JOB" 2>/dev/null; do
+  sleep "$TICK"; ELAPSED=$((ELAPSED + TICK))
+  if spot_interruption; then
+    log "spot interruption announced"; PHASE=interrupted; DETAIL="AWS reclaimed the Spot server"; save; sleep $((TICK * 6)); continue
+  fi
+  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+    log "hard limit in 5 minutes"; kill -INT "$JOB" 2>/dev/null; sleep 20; kill "$JOB" 2>/dev/null
+    finish timeout "" "hard limit of $MINUTES minutes reached"
+  fi
+  [ $((ELAPSED % SAVE_EVERY)) -eq 0 ] && save
+done
+wait "$JOB"; RC=$?
+if [ "$RC" -eq 0 ]; then finish "done" "$RC" "finished"; else finish failed "$RC" "job exited with code $RC"; fi

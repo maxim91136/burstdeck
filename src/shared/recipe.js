@@ -23,7 +23,7 @@ export const RECIPE_EXAMPLE = Object.freeze({
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 const PATH_PART = /^[A-Za-z0-9._*-]+$/;
-const MAX_CMD = 4000;
+const MAX_CMD = 2000; // setup + run must fit into the 16 KB EC2 user data together with the boot script
 const MAX_OUTPUTS = 20;
 
 function relPath(p, { glob }) {

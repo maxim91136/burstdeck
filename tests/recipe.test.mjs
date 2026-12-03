@@ -40,7 +40,7 @@ test("commands: plain text only, size-limited", () => {
   assert.ok(problems({ run: "echo \u0000" }).length);
   assert.ok(problems({ run: "echo \u001b[31m" }).length);
   assert.ok(problems({ run: "a\r\nb" }).length);
-  assert.ok(problems({ run: "x".repeat(4001) }).length);
+  assert.ok(problems({ run: "x".repeat(2001) }).length);
   assert.deepEqual(problems({ run: "make -j\"$(nproc)\"\n\tpython3 run.py 'quoted; stuff'" }), []);
   assert.deepEqual(problems({ setup: "" }), []);
 });

@@ -16,6 +16,8 @@ jobs:
           persist-credentials: false
       - run: node --version
       - run: npm test
+      - name: Shellcheck the server boot script
+        run: shellcheck -S warning server/boot.sh
       - name: Lint the CloudFormation template
         run: |
           if [ -f infra/burstdeck.yaml ]; then

@@ -1,0 +1,33 @@
+// Builds the EC2 user data from server/boot.sh. Only two placeholders are filled:
+//   __MINUTES__  a validated integer
+//   __SPEC__     base64 of a JSON object (base64 has no quote, dollar or backtick, so nothing can escape the string)
+import { checkRecipe, normalizeRecipe } from "./recipe.js";
+import { BOOT } from "./boot-template.generated.js";
+
+export const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+export const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+export const RUN_ID = /^[a-z0-9]{8,40}$/;
+
+const b64 = (s) => {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+};
+
+export function renderUserData({ recipe, runId, bucket, region, template = BOOT }) {
+  const problems = checkRecipe(recipe);
+  if (problems.length) throw new Error(`invalid recipe: ${problems.join(" ")}`);
+  if (!RUN_ID.test(runId)) throw new Error("invalid run id");
+  if (!BUCKET.test(bucket)) throw new Error("invalid bucket");
+  if (!REGION.test(region)) throw new Error("invalid region");
+  const r = normalizeRecipe(recipe);
+  const spec = { runId, bucket, region, repo: r.repo, commit: r.commit, workdir: r.workdir, setup: r.setup, run: r.run, outputs: r.outputs, progressFile: r.progressFile };
+  const minutes = r.hours * 60;
+  const lines = template.split("\n");
+  if (!lines[1].startsWith("shutdown -h +__MINUTES__ ")) throw new Error("boot.sh: the hard limit must be the first command");
+  if (template.split("__MINUTES__").length !== 3 || template.split("__SPEC__").length !== 2) throw new Error("boot.sh: unexpected placeholders");
+  const out = template.replaceAll("__MINUTES__", String(minutes)).replace("__SPEC__", b64(JSON.stringify(spec)));
+  if (out.length > 16 * 1024) throw new Error("user data over the EC2 limit of 16 KB");
+  return out;
+}
