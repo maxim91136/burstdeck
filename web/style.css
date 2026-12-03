@@ -64,6 +64,15 @@ a { color: var(--text); text-underline-offset: 3px; }
 @media (min-width: 900px) { .window { border-radius: 18px; margin: 1.25rem 1.25rem 0; } }
 .lab { display: block; width: 100%; height: auto; aspect-ratio: 400 / 170; max-height: 190px; }
 @media (min-width: 900px) { .lab { aspect-ratio: 980 / 170; max-height: none; } }
+.lab-film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+.window.has-film .lab { visibility: hidden; }
+.sound {
+  position: absolute; z-index: 4; right: 0.75rem; top: 0.625rem; display: flex; align-items: center; gap: 0.375rem;
+  border: 0; border-radius: 4px; padding: 0.25rem 0.5rem; background: rgba(20, 28, 26, 0.75); color: var(--text);
+  font-size: 0.75rem; font-weight: 700; font-stretch: 80%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 0 #0b0f0e;
+}
+.sound-lamp { width: 8px; height: 8px; border-radius: 50%; background: #3a3a33; }
+.sound[aria-pressed="true"] .sound-lamp { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .window::before { /* the glass: tint, two reflections */
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
   background:
@@ -100,6 +109,7 @@ a { color: var(--text); text-underline-offset: 3px; }
 .lab .standby { fill: rgba(226, 53, 45, 0.6); }
 .lab .busy .standby { fill: var(--green); }
 .lab .sign { fill: var(--hazard); }
+.window.has-film .lab-status { background: rgba(10, 16, 15, 0.6); padding: 0.125rem 0.375rem; border-radius: 3px; }
 .lab .sign-mark { fill: #111; }
 @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.25; } }
 

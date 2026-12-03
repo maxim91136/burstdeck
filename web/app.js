@@ -363,6 +363,28 @@ async function refresh() {
   }
 }
 
+// ---------- the film behind the glass, and its sound switch (off until you switch it on) ----------
+const film = $("#lab-film");
+const soundBtn = $("#sound");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function setupFilm() {
+  film.addEventListener("loadeddata", () => {
+    film.hidden = false; soundBtn.hidden = false;
+    $("#window").classList.add("has-film");
+    if (!calm.matches) film.play().catch(() => {});
+  }, { once: true });
+  film.addEventListener("error", () => { film.remove(); }, true);
+  film.load();
+  soundBtn.addEventListener("click", () => {
+    const on = soundBtn.getAttribute("aria-pressed") !== "true";
+    soundBtn.setAttribute("aria-pressed", String(on));
+    film.muted = !on;
+    if (on) { film.volume = 0.35; film.play().catch(() => {}); }
+  });
+  calm.addEventListener("change", () => (calm.matches ? film.pause() : film.play().catch(() => {})));
+}
+setupFilm();
+
 // ---------- preview with sample data (design review only, clearly labelled) ----------
 function previewApi(path) {
   if (path === "state") return SAMPLE(new Date());
