@@ -17,7 +17,8 @@ let lang = pickLang();
 const SKINS = ["labor", "studio", "nacht"];
 function pickSkin() {
   try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
-  return "labor"; // dark is the default; Studio and the others are a choice on the console
+  // First visit: follow the device, like the rest of the phone does. Dark -> Nacht, light -> Studio.
+  return matchMedia("(prefers-color-scheme: light)").matches ? "studio" : "nacht";
 }
 let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
