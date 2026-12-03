@@ -26,6 +26,7 @@ let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
 let T = texts(lang);
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
+const isOpen = (key) => (open.get(key) ? "open" : "");
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -126,16 +127,17 @@ function render() {
   $("#sound-label").textContent = T.sound;
   const W = wide.matches ? 980 : 400;
   $("#lab").setAttribute("viewBox", `0 0 ${W} 170`);
-  $("#lab").innerHTML = labScene(s.configured ? live.length : 0, W);
+  const scene = labScene(s.configured ? live.length : 0, W);
+  if (scene !== lastScene) { $("#lab").innerHTML = scene; lastScene = scene; }
   $("#lab-status").textContent = !s.configured ? T.labNotConnected
     : live.length ? T.labRunning(live.length, waiting.length)
     : waiting.length ? T.labWaiting(waiting.length) : T.labIdle;
 
-  if (!s.configured) { main.innerHTML = setup() + how(false); wire(); return; }
+  if (!s.configured) { paint(setup() + how(false)); return; }
 
   // Two calm columns on wide screens: what you do on the left, what you look up on the right.
   // On a phone they simply stack in this order.
-  main.innerHTML = [
+  paint([
     strip(s),
     '<div class="col col-work">',
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
@@ -149,8 +151,33 @@ function render() {
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past" }),
     "</div>",
     how(false),
-  ].join("");
+  ].join(""));
+}
+
+/**
+ * Writes the console only when something changed, and keeps what the person was looking at:
+ * the scroll position, the focused control and every unfolded section stay as they were.
+ */
+let lastMain = "";
+let lastScene = "";
+function paint(html) {
+  if (html === lastMain) return;
+  const y = window.scrollY;
+  const focus = focusKey(document.activeElement);
+  main.innerHTML = html;
+  lastMain = html;
   wire();
+  if (focus) main.querySelector(focus)?.focus({ preventScroll: true });
+  if (window.scrollY !== y) window.scrollTo(0, y);
+}
+function focusKey(el) {
+  if (!el || !main.contains(el)) return null;
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  const attrs = ["data-act", "data-id", "data-field", "data-value", "data-key", "data-region", "data-file", "data-skin", "data-lang"]
+    .filter((a) => el.hasAttribute(a)).map((a) => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join("");
+  if (attrs) return el.tagName.toLowerCase() + attrs;
+  const d = el.closest("details[data-key]");
+  return el.tagName === "SUMMARY" && d ? `details[data-key="${CSS.escape(d.dataset.key)}"] > summary` : null;
 }
 
 function langSwitch() {
@@ -196,7 +223,7 @@ function ticket(r) {
     ${regionPick(r)}
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
     ${stale ? `<p class="ticket-note">${T.priceOld} <button class="key" data-act="requote" data-id="${r.id}">${T.freshPrice}</button></p>` : ""}
-    <details class="ticket-more"><summary>${T.whatRuns}</summary>
+    <details class="ticket-more" data-key="more:${r.id}" ${isOpen(`more:${r.id}`)}><summary>${T.whatRuns}</summary>
       <dl>
         <dt>${T.code}</dt><dd>${esc(r.repo || "")} @ ${esc(r.commit.slice(0, 12))}</dd>
         <dt>${T.perCoreHour}</dt><dd>${microUsd(q.perCoreHourMicro)}</dd>
@@ -224,7 +251,7 @@ function regionPick(r) {
       ${o.blocked ? "" : `<button class="key" data-act="region" data-id="${r.id}" data-region="${esc(o.region)}" aria-label="${esc(T.useRegionLabel(place(o.region), money(o.maxCents)))}">${T.useRegion}</button>`}</li>`;
   return `<div class="regionpick">
     <p class="rp-head"><span class="rp-pin" aria-hidden="true"></span><span>${esc(head)}</span>${saves > 0 ? `<span class="rp-save">${esc(T.savesUpTo(money(saves)))}</span>` : ""}</p>
-    ${others.length || dearer.length || (r.unpriced || []).length ? `<details class="rp-more"><summary>${T.otherRegions(others.length + dearer.length)}</summary>
+    ${others.length || dearer.length || (r.unpriced || []).length ? `<details class="rp-more" data-key="regions:${r.id}" ${isOpen(`regions:${r.id}`)}><summary>${T.otherRegions(others.length + dearer.length)}</summary>
       <ul>${others.map(row).join("")}</ul>
       ${dearer.length ? `<p class="rp-note">${esc(T.dearerIn(dearer.length, dearer.map((d) => place(d.region)).join(", "), money(Math.min(...dearer.map((d) => d.fromCents)))))}</p>` : ""}
       ${(r.unpriced || []).length ? `<p class="rp-note">${esc(T.noPriceIn(r.unpriced.map(place).join(", ")))}</p>` : ""}
@@ -323,7 +350,7 @@ function recipeForm() {
           ${chips("hours", HOUR_CHOICES.map((h) => [h, T.hoursN(h)]), d.hours, T.hoursLabel)}
           <span class="rf-hint">${T.hoursHint}</span></div>
         <label class="rf-check"><input type="checkbox" id="rf-spot" ${d.spot ? "checked" : ""}><span>${T.spotLabel}</span></label>
-        <details class="rf-more"><summary>${T.advanced}</summary>
+        <details class="rf-more" data-key="rf-more" ${isOpen("rf-more")}><summary>${T.advanced}</summary>
           <div class="rf-field"><span class="rf-label">${T.outputsLabel}</span>
             ${chips("outputs", [["all", T.outputsAll], ["custom", T.outputsCustom]], d.outputs, T.outputsLabel)}
             ${d.outputs === "custom" ? `<textarea id="rf-outputs" spellcheck="false" placeholder="results/**">${esc(d.patterns || "")}</textarea>` : ""}</div>
@@ -385,7 +412,7 @@ function board(s) {
       <span class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="per">${microUsd(o.perCoreHourMicro)}</span></li>`;
   }).join("")}</ol>
   <p class="note">${esc(T.boardNote(dayTime(s.board.at)))}</p>
-  <details class="rp-more board-key"><summary>${T.namesTitle}</summary>${T.namesText.map((t) => `<p class="rp-note">${esc(t)}</p>`).join("")}</details>`;
+  <details class="rp-more board-key" data-key="board-key" ${isOpen("board-key")}><summary>${T.namesTitle}</summary>${T.namesText.map((t) => `<p class="rp-note">${esc(t)}</p>`).join("")}</details>`;
 }
 
 function history(runs) {
@@ -553,7 +580,6 @@ main.addEventListener("click", async (e) => {
           workdir: x.workdir, progressFile: "progress.txt", cores: x.cores, hours: x.hours, outputs: "all" };
         open.set("form", true); render();
         toast(T.templateReady);
-        main.querySelector(".rf-save")?.focus();
         return;
       }
       case "inspect": {
@@ -562,7 +588,7 @@ main.addEventListener("click", async (e) => {
         Object.assign(draft, { repo: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
         open.set("form", true); render();
         toast(r.run ? T.repoReady : T.repoReadyNoRun);
-        $(r.run ? "#rf-name" : "#rf-run")?.focus();
+        if (!r.run) $("#rf-run")?.focus({ preventScroll: true });
         return;
       }
       case "save-recipe": {
