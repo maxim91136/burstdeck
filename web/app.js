@@ -135,12 +135,13 @@ function render() {
     : live.length ? T.labRunning(live.length, waiting.length)
     : waiting.length ? T.labWaiting(waiting.length) : T.labIdle;
 
-  if (!s.configured) { paint(setup() + how(false)); return; }
+  if (!s.configured) { paint(setup() + start(false) + how(false)); return; }
 
   // Two calm columns on wide screens: what you do on the left, what you look up on the right.
   // On a phone they simply stack in this order.
   paint([
     strip(s),
+    start(true),
     '<div class="col col-work">',
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
@@ -487,6 +488,23 @@ function how(openIt) {
   });
 }
 
+/** For newcomers: from no GitHub account to a downloaded result, in five steps with a picture each. */
+const STARTER_SIGNUP = "https://github.com/signup";
+const GUIDE_PICTURES = false; // set to true once web/guide/step1..5.jpg are in place
+function start(connected) {
+  const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  const extra = [link(STARTER_SIGNUP, T.startOpenGithub), link(EXAMPLES_REPO, T.startOpenTemplate), "",
+    connected ? `<button class="key start-link" data-act="start-form">${T.startAddNow}</button>` : "", ""];
+  return module("start", {
+    title: T.startTitle, count: T.startCount, cls: "m-start", defaultOpen: !connected,
+    body: `<p class="start-intro">${esc(T.startIntro)}</p>
+      <ol class="start-steps${GUIDE_PICTURES ? "" : " no-pics"}">${T.startSteps.map((st, i) => `<li>
+        ${GUIDE_PICTURES ? `<img src="guide/step${i + 1}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">` : ""}
+        <div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+      <p class="rp-note">${esc(T.startTry)}</p>`,
+  });
+}
+
 function setup() {
   const panel = location.origin;
   const dl = `<a href="burstdeck.json" download>${T.downloadTemplate}</a>`;
@@ -624,6 +642,12 @@ main.addEventListener("click", async (e) => {
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
       case "market": await api(`runs/${id}/requote`, { market: b.dataset.market }); break;
+      case "start-form": {
+        open.set("recipes", true); open.set("form", true); render();
+        document.querySelector(".m-recipes")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        b.disabled = false;
+        return;
+      }
       case "use-type": {
         readDraft();
         draft.type = b.dataset.type;
