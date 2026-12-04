@@ -108,3 +108,14 @@ test("report a problem: a prepared mail to the contact address with technical fa
   for (const want of ["Seite: https://burstdeck.dev/", "Sprache: de", "Stil: kristall", "Fenster: 390 x 844", "Zeit: 2026-12-04T18:00:00.000Z"]) assert.ok(body.includes(want), want);
   assert.ok(body.includes("X".repeat(220)) && !body.includes("X".repeat(221)), "device text is cut");
 });
+
+test("the showcase is burstdeck.dev or #showcase, never the real panel", () => {
+  const at = (hostname, hash = "") => L.isShowcase({ hostname, hash });
+  assert.equal(at("burstdeck.dev"), true);
+  assert.equal(at("www.burstdeck.dev"), true);
+  assert.equal(at("localhost", "#showcase"), true);
+  assert.equal(at("burstdeck.example.workers.dev"), false);
+  assert.equal(at("burstdeck.dev.evil.example"), false);
+  assert.equal(at("notburstdeck.dev"), false);
+  assert.equal(at("localhost", "#preview"), false);
+});

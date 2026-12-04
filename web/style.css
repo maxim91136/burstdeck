@@ -689,7 +689,7 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .acct .lamp { width: 10px; height: 10px; }
 .acct-icon { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; opacity: 0.85; }
 @media (min-width: 900px) { .explain-2 { display: block; } }
-@media (max-width: 599px) { .acct-go { display: none; } .acct::after { content: "↗"; font-weight: 500; color: var(--text-2); } }
+@media (max-width: 599px) { .acct-go { display: none; } a.acct::after { content: "↗"; font-weight: 500; color: var(--text-2); } }
 @media (min-width: 900px) {
   .m-board .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
   .m-board .fam-group + .fam-group { border-top: 0; }

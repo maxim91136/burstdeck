@@ -11,7 +11,10 @@ import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
 // The design preview on *.pages.dev has no backend, so it always shows the clearly labelled sample data.
-const preview = location.hash.startsWith("#preview") || location.hostname.endsWith(".pages.dev");
+// The public showcase on burstdeck.dev has no backend either: a live demo with sample numbers, and no account
+// buttons that would pretend a connection. Burstdeck itself is everyone's own installation in their own account.
+const showcase = L.isShowcase(location);
+const preview = showcase || location.hash.startsWith("#preview") || location.hostname.endsWith(".pages.dev");
 const wide = matchMedia("(min-width: 900px)");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const HOLD_MS = 1000;
@@ -134,7 +137,7 @@ function render() {
   const acctHtml = accounts(s);
   if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
   $("#accounts").setAttribute("aria-label", T.accountsLabel);
-  $("#preview-note").textContent = T.previewNote;
+  $("#preview-note").textContent = showcase ? T.showcaseNote : T.previewNote;
   $("#sound-label").textContent = T.sound;
   const W = wide.matches ? 980 : 400;
   $("#lab").setAttribute("viewBox", `0 0 ${W} 170`);
@@ -219,6 +222,9 @@ const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</spa
  * at AWS or GitHub (browsers keep that private); it shows whether its own connection to AWS stands.
  */
 function accounts(s) {
+  if (showcase) return `<button type="button" class="key acct" data-act="open-guide" data-part="0">${T.howItWorks}</button>`
+    + `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary><p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>`
+    + `<a class="key acct" href="mailto:${L.REPORT_MAIL}">${T.contact}</a>`;
   const region = s.region || "us-east-1";
   const aws = s.configured
     ? `<a class="key acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`

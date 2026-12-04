@@ -90,3 +90,6 @@ export function reportHref(T, info) {
   const body = `${T.reportIntro}\n\n\n\n----\n${rows.join("\n")}\n`;
   return `mailto:${REPORT_MAIL}?subject=${encodeURIComponent(T.reportSubject)}&body=${encodeURIComponent(body)}`;
 }
+
+/** The public showcase: burstdeck.dev (and www), or #showcase for a local look. Never the real panel's address. */
+export const isShowcase = (loc) => /^(www\.)?burstdeck\.dev$/.test(loc.hostname) || (loc.hash || "").startsWith("#showcase");
