@@ -702,7 +702,8 @@ main.addEventListener("click", async (e) => {
   b.disabled = true;
   try {
     switch (b.dataset.act) {
-      case "request": await api("runs", { recipeId: id, market: "spot" }); // every request starts on Spot, one tap switches open.set("wait", true); toast(T.priceReady); break;
+      // Every request starts on Spot; one tap on the ticket switches to normal.
+      case "request": await api("runs", { recipeId: id, market: "spot" }); open.set("wait", true); toast(T.priceReady); break;
       case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
