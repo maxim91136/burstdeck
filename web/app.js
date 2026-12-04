@@ -32,7 +32,14 @@ const isOpen = (key) => (open.get(key) ? "open" : "");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const money = (cents) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(cents / 100);
 const microUsd = (m) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(m / 1e6);
-const time = (iso) => (iso ? new Date(iso).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : "");
+// A clock time alone only for today; anything older carries its date, so "22:51" never passes for this afternoon.
+const time = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+};
 const dayTime = (iso) => (iso ? new Date(iso).toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
@@ -125,6 +132,8 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
+  $("#accounts").innerHTML = accounts(s);
+  $("#accounts").setAttribute("aria-label", T.accountsLabel);
   $("#preview-note").textContent = T.previewNote;
   $("#sound-label").textContent = T.sound;
   const W = wide.matches ? 980 : 400;
@@ -199,6 +208,18 @@ function skinSwitch() {
 }
 const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</span>` : "");
 
+/**
+ * The two accounts Burstdeck needs, one tap away. The panel cannot see whether this browser is logged in
+ * at AWS or GitHub (browsers keep that private); it shows whether its own connection to AWS stands.
+ */
+function accounts(s) {
+  const region = s.region || "us-east-1";
+  const aws = s.configured
+    ? `<a class="acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`
+    : `<a class="acct" href="https://aws.amazon.com/resources/create-account/" target="_blank" rel="noopener"><span class="lamp" data-on="red" aria-hidden="true"></span>${T.awsNotConnected}<span class="acct-go">${T.createAccount}</span></a>`;
+  return `${aws}<a class="acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
+}
+
 function strip(s) {
   const m = s.spend
     ? `<span class="unit">${T.monthCost(time(s.spend.at))}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
@@ -259,8 +280,10 @@ function marketPick(r) {
     return on ? `<span class="mkt-opt on" role="radio" aria-checked="true">${inner}</span>`
       : `<button class="mkt-opt" role="radio" aria-checked="false" data-act="market" data-id="${r.id}" data-market="${m.market}">${inner}</button>`;
   };
+  const jobMarket = state.recipes?.find?.((x) => x.id === r.recipeId)?.market;
+  const differs = jobMarket && jobMarket !== r.market;
   return `<div class="marketpick"><div class="mkt" role="radiogroup" aria-label="${esc(T.marketLabel)}">${both.map(seg).join("")}</div>
-    <p class="rf-hint">${T.marketHint[r.market]}</p></div>`;
+    <p class="rf-hint">${T.marketHint[r.market]}${differs ? ` ${esc(T.marketOnlyHere(T.marketName[r.market], T.marketName[jobMarket]))}` : ""}</p></div>`;
 }
 
 /** Where the run will compute, what that saves, and the other allowed regions with their price. */
@@ -494,10 +517,11 @@ function how(openIt) {
 
 /** For newcomers: from no GitHub account to a downloaded result, in five steps with a picture each. */
 const STARTER_SIGNUP = "https://github.com/signup";
+const AWS_SIGNUP = "https://aws.amazon.com/resources/create-account/";
 const GUIDE_PICTURES = true;
 function start(connected) {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
-  const extra = [link(STARTER_SIGNUP, T.startOpenGithub), link(EXAMPLES_REPO, T.startOpenTemplate), "",
+  const extra = [connected ? `<span class="start-done">${esc(T.startAwsDone)}</span>` : link(AWS_SIGNUP, T.startOpenAws), link(STARTER_SIGNUP, T.startOpenGithub), link(EXAMPLES_REPO, T.startOpenTemplate), "",
     connected ? `<button class="key start-link" data-act="start-form">${T.startAddNow}</button>` : "", ""];
   return module("start", {
     title: T.startTitle, count: T.startCount, cls: "m-start", defaultOpen: !connected,
@@ -721,9 +745,24 @@ async function refresh() {
   try {
     state = await api("state");
     render();
+    freshen();
   } catch (e) {
     main.innerHTML = `<p class="quiet-empty well">${esc(e.message)}</p>`;
   }
+}
+
+// Month cost and the price board are only fetched when asked; once known, they are kept current by themselves
+// (the month cost at most every 6 hours, it costs AWS $0.01 per call; the price lists once a day).
+const freshened = new Set();
+async function freshen() {
+  const age = (iso) => Date.now() - Date.parse(iso);
+  const due = [["spend", state.spend, 6 * 3600_000], ["board", state.board, 24 * 3600_000]]
+    .filter(([key, v, max]) => v?.at && age(v.at) > max && !freshened.has(key));
+  for (const [key] of due) {
+    freshened.add(key);
+    try { await api(key, {}); } catch { /* shown as before; the next visit tries again */ }
+  }
+  if (due.length) { state = await api("state"); render(); }
 }
 
 // ---------- the film behind the glass (one per style) ----------
