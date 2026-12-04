@@ -385,6 +385,19 @@ test("market: the other market's price is shown, and one tap switches (the appro
   assert.equal((await deck.approve(run.id, spot.terms)).state, "starting");
 });
 
+test("a price request starts on Spot when the panel asks for it, and falls back to normal without Spot", async () => {
+  const { deck, aws } = await setup({ recipe: { hours: 2 } });
+  const run = await deck.request("hello", "spot");
+  assert.equal(run.market, "spot");
+  assert.equal(run.alt.market, "on-demand");
+  await deck.reject(run.id);
+  await rejects(deck.request("hello", "cheap"), 400, /market/);
+  aws.spot = {}; // no Spot price anywhere
+  const fallback = await deck.request("hello", "spot");
+  assert.equal(fallback.market, "on-demand", "a normal price instead of no price");
+  assert.equal((await deck.state()).recipes[0].market, "on-demand", "the saved job is not changed");
+});
+
 test("price board: cheapest allowed region per model, and a cheaper region outside the stack is pointed out", async () => {
   const { deck, aws } = await setup();
   aws.extraRegions = ["eu-north-1", "eu-central-1", "us-east-1", "us-east-2"];

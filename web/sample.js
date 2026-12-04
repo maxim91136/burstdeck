@@ -15,10 +15,13 @@ const SAMPLE_OPTIONS = [
   ["us-east-2", 742], ["eu-north-1", 781], ["eu-central-1", 804], ["eu-west-1", 829], ["us-west-2", 845], ["us-east-1", 742, true],
 ];
 
-export function SAMPLE(now, lang = "en", picked = null) {
+export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
+  const SPOT = 0.42; // sample Spot price as a share of the normal price
+  const m = (cents) => (market === "spot" ? Math.round(cents * SPOT) : cents);
   const blockedNote = lang === "de" ? "Kontingent in us-east-1 voll" : "Quota in us-east-1 is full";
-  const options = SAMPLE_OPTIONS.filter(([, , b]) => !b).map(([region, maxCents]) => ({ region, maxCents }))
-    .concat(SAMPLE_OPTIONS.filter(([, , b]) => b).map(([region, maxCents]) => ({ region, maxCents, blocked: blockedNote })));
+  const options = SAMPLE_OPTIONS.filter(([, , b]) => !b).map(([region, maxCents]) => ({ region, maxCents: m(maxCents) }))
+    .concat(SAMPLE_OPTIONS.filter(([, , b]) => b).map(([region, maxCents]) => ({ region, maxCents: m(maxCents), blocked: blockedNote })));
+  const base = (region) => SAMPLE_OPTIONS.find(([r]) => r === region)[1]; // the normal price
   const chosen = options.find((o) => o.region === picked && !o.blocked) || options[0];
   const n = NAMES[lang] || NAMES.en;
   const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: ["data transfer out of AWS", "S3 storage of results after the run", "taxes"] });
@@ -43,9 +46,9 @@ export function SAMPLE(now, lang = "en", picked = null) {
     ],
     runs: [
       {
-        ...S, id: "smpl0001aaaa", recipeId: "measurements", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
+        ...S, id: "smpl0001aaaa", recipeId: "measurements", recipeName: n.data, type: "c7a.8xlarge", market, hours: 4, diskGiB: 100,
         repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: chosen.maxCents, terms: "sample",
-        alt: { market: "spot", maxCents: Math.round(chosen.maxCents * 0.42) }, region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 6,
+        alt: market === "spot" ? { market: "on-demand", maxCents: base(chosen.region) } : { market: "spot", maxCents: Math.round(chosen.maxCents * SPOT) }, region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 6,
         dearer: [],
         capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, 61_400),
       },

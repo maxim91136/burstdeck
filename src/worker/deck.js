@@ -285,7 +285,8 @@ export class Deck {
     return { quota, busy, need };
   }
 
-  async request(recipeId) {
+  /** A price request for a job. market: the market to start on (the panel sends Spot); default the job's own. */
+  async request(recipeId, market) {
     const s = await this.load();
     if (!s.config) throw new DeckError(409, "Connect your AWS account first.");
     const recipe = s.recipes[recipeId];
@@ -295,10 +296,16 @@ export class Deck {
     const now = this.ctx.now().toISOString();
     const run = {
       id: newId(), recipeId, recipeName: recipe.name, recipe: normalizeRecipe(recipe),
-      repo: recipe.repo, commit: recipe.commit, type: recipe.type, market: recipe.market, hours: recipe.hours, diskGiB: recipe.diskGiB,
+      repo: recipe.repo, commit: recipe.commit, type: recipe.type, market: market ?? recipe.market, hours: recipe.hours, diskGiB: recipe.diskGiB,
       state: "requested", requestedAt: now, events: [],
     };
-    await this.fillQuote(s, run);
+    if (!MARKETS.includes(run.market)) throw new DeckError(400, `market: one of ${MARKETS.join(", ")}.`);
+    try { await this.fillQuote(s, run); } catch (e) {
+      // No Spot here (no price, no quota, blocked for this account): offer the normal price instead of nothing.
+      if (!(e instanceof DeckError) || run.market !== "spot") throw e;
+      run.market = "on-demand";
+      await this.fillQuote(s, run);
+    }
     s.runs[run.id] = run;
     event(run, now, "requested", `Max ${fmtCents(run.maxCents)} for ${run.hours} h on ${run.type} (${run.market}) in ${run.region}, prices as of ${run.quote.asOf}`);
     await this.save(s);

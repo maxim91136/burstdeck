@@ -297,10 +297,8 @@ function marketPick(r) {
     return on ? `<span class="mkt-opt on" role="radio" aria-checked="true">${inner}</span>`
       : `<button class="mkt-opt" role="radio" aria-checked="false" data-act="market" data-id="${r.id}" data-market="${m.market}">${inner}</button>`;
   };
-  const jobMarket = state.recipes?.find?.((x) => x.id === r.recipeId)?.market;
-  const differs = jobMarket && jobMarket !== r.market;
   return `<div class="marketpick"><div class="mkt" role="radiogroup" aria-label="${esc(T.marketLabel)}">${both.map(seg).join("")}</div>
-    <p class="rf-hint">${T.marketHint[r.market]}${differs ? ` ${esc(T.marketOnlyHere(T.marketName[r.market], T.marketName[jobMarket]))}` : ""}</p></div>`;
+    <p class="rf-hint">${T.marketHint[r.market]}</p></div>`;
 }
 
 /** Where the run will compute, what that saves, and the other allowed regions with their price. */
@@ -353,7 +351,7 @@ function running(r) {
 
 function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
-    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
+    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
   // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
   if (!wide.matches) return list + recipeForm();
@@ -420,7 +418,6 @@ function recipeForm() {
         <div class="rf-field"><span class="rf-label">${T.hoursLabel}</span>
           ${chips("hours", HOUR_CHOICES.map((h) => [h, T.hoursN(h)]), d.hours, T.hoursLabel)}
           <span class="rf-hint">${T.hoursHint}</span></div>
-        <label class="rf-check"><input type="checkbox" id="rf-spot" ${d.spot ? "checked" : ""}><span>${T.spotLabel}</span></label>
         <details class="rf-more" data-key="rf-more" ${isOpen("rf-more")}><summary>${T.advanced}</summary>
           <div class="rf-field"><span class="rf-label">${T.outputsLabel}</span>
             ${chips("outputs", [["all", T.outputsAll], ["custom", T.outputsCustom]], d.outputs, T.outputsLabel)}
@@ -442,7 +439,7 @@ function readDraft() {
   Object.assign(draft, {
     repo: v("#rf-repo")?.trim(), name: v("#rf-name"), run: v("#rf-run"), setup: v("#rf-setup"),
     workdir: v("#rf-workdir"), progressFile: v("#rf-progress"), diskGiB: Number(v("#rf-disk")) || draft.diskGiB,
-    spot: $("#rf-spot")?.checked ?? draft.spot, patterns: v("#rf-outputs") ?? draft.patterns,
+    patterns: v("#rf-outputs") ?? draft.patterns,
     type: $("#rf-type") ? v("#rf-type") || "" : draft.type,
   });
 }
@@ -691,7 +688,7 @@ main.addEventListener("click", async (e) => {
   b.disabled = true;
   try {
     switch (b.dataset.act) {
-      case "request": await api("runs", { recipeId: id }); open.set("wait", true); toast(T.priceReady); break;
+      case "request": await api("runs", { recipeId: id, market: "spot" }); // every request starts on Spot, one tap switches open.set("wait", true); toast(T.priceReady); break;
       case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
@@ -893,9 +890,11 @@ async function switchSound() { // a new style brings its own room tone
 
 // ---------- preview with sample data (design review only, clearly labelled) ----------
 let previewRegion = null;
+let previewMarket = "spot"; // like a real request: Spot first, one tap switches
 function previewApi(path, body) {
   if (path.endsWith("/requote") && body?.region) previewRegion = body.region;
-  if (path === "state") return SAMPLE(new Date(), lang, previewRegion);
+  if (path.endsWith("/requote") && body?.market) previewMarket = body.market;
+  if (path === "state") return SAMPLE(new Date(), lang, previewRegion, previewMarket);
   if (path === "inspect") return { repo: body.repo || "https://github.com/example/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", branch: "main", name: "sim", files: ["requirements.txt", "main.py"], setup: "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt", run: "python3 main.py" };
   if (path.endsWith("/result")) return {};
   if (path.endsWith("/approve")) return { state: "starting" };
@@ -904,7 +903,7 @@ function previewApi(path, body) {
 if (preview) $("#preview-note").hidden = false;
 wide.addEventListener("change", () => { open.clear(); if (state) render(); });
 // A choice in the recipe form that changes what the form says (model, Spot) redraws it at once.
-main.addEventListener("change", (e) => { if (["rf-type", "rf-spot"].includes(e.target.id)) { readDraft(); render(); } });
+main.addEventListener("change", (e) => { if (e.target.id === "rf-type") { readDraft(); render(); } });
 
 // "Report a problem" gets its prepared message just before it opens, so time and window size are current.
 for (const ev of ["pointerdown", "focusin", "click"]) $("#foot-line").addEventListener(ev, (e) => { const a = e.target.closest?.("a.report"); if (a) a.href = reportLink(); });

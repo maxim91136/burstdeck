@@ -93,7 +93,7 @@ test("private: reads with a valid token, writes need header, same origin and JSO
   assert.deepEqual(await refused.json(), { error: "terms differ", requote: true });
   await post("/api/recipes/hello/delete", write);
   await post("/api/spend", write, JSON.stringify({ force: "yes" }));
-  assert.deepEqual(calls, [["request", "hello"], ["approve", "abc123", "ok"], ["approve", "abc123", "old"], ["deleteRecipe", "hello"], ["spend", { force: false }]]);
+  assert.deepEqual(calls, [["request", "hello", undefined], ["approve", "abc123", "ok"], ["approve", "abc123", "old"], ["deleteRecipe", "hello"], ["spend", { force: false }]]);
 });
 
 test("invoke: only known actions, errors become plain answers without internals", async () => {
