@@ -132,7 +132,7 @@ const TEXT = {
     core: "Kern", cores: "Kerne", disk: "GB Platte", percentUsed: (p, h) => `${p} Prozent der ${h}-Stunden-Grenze verbraucht`,
     holdLabel: "Halten zum Freigeben und Starten",
     confirmTitle: "Start bestätigen",
-    sample: "Beispiel", skinLabel: "Stil", skins: { labor: "Stil Labor", studio: "Stil Studio", nacht: "Stil Nacht", kristall: "Stil Kristall", bauhaus: "Stil Bauhaus" },
+    sample: "Beispiel", skinLabel: "Stil", skins: { labor: "Stil Labor", studio: "Stil Studio", nacht: "Stil Nacht", kristall: "Stil Kristall", bauhaus: "Stil Bauhaus" }, skinNames: { labor: "Labor", studio: "Studio", nacht: "Nacht", kristall: "Kristall", bauhaus: "Bauhaus" },
     confirmText: (c, h) => `Diesen Lauf jetzt starten? Er kostet höchstens ${c} und läuft höchstens ${h} ${h === 1 ? "Stunde" : "Stunden"}.`,
     confirmYes: "Ja, jetzt starten", confirmNo: "Abbrechen",
     states: {
@@ -277,7 +277,7 @@ const TEXT = {
     core: "core", cores: "cores", disk: "GB disk", percentUsed: (p, h) => `${p} percent of the ${h} hour limit used`,
     holdLabel: "Hold to approve and start",
     confirmTitle: "Confirm the start",
-    sample: "Sample", skinLabel: "Style", skins: { labor: "Lab style", studio: "Studio style", nacht: "Night style", kristall: "Crystal style", bauhaus: "Bauhaus style" },
+    sample: "Sample", skinLabel: "Style", skins: { labor: "Lab style", studio: "Studio style", nacht: "Night style", kristall: "Crystal style", bauhaus: "Bauhaus style" }, skinNames: { labor: "Lab", studio: "Studio", nacht: "Night", kristall: "Crystal", bauhaus: "Bauhaus" },
     confirmText: (c, h) => `Start this run now? It costs at most ${c} and runs for at most ${h} ${h === 1 ? "hour" : "hours"}.`,
     confirmYes: "Yes, start now", confirmNo: "Cancel",
     states: {

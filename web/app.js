@@ -214,7 +214,7 @@ function langSwitch() {
 
 function skinSwitch() {
   return `<span class="skins" role="group" aria-label="${T.skinLabel}">${SKINS.map((k) =>
-    `<button class="skin" data-act="skin" data-skin="${k}" aria-pressed="${k === skin}" aria-label="${T.skins[k]}" title="${T.skins[k]}"></button>`).join("")}</span>`;
+    `<button class="skin" data-act="skin" data-skin="${k}" aria-pressed="${k === skin}" aria-label="${T.skins[k]}" data-name="${T.skinNames[k]}"></button>`).join("")}</span>`;
 }
 const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</span>` : "");
 
@@ -677,7 +677,7 @@ main.addEventListener("click", async (e) => {
   if (b.dataset.act === "skin") {
     skin = b.dataset.skin; document.documentElement.dataset.skin = skin;
     try { localStorage.setItem("burstdeck-skin", skin); } catch { /* storage may be blocked */ }
-    render(); loadFilm(); switchSound(); main.querySelector(`[data-act=skin][data-skin=${skin}]`)?.focus(); return;
+    render(); loadFilm(); switchSound(); main.querySelector(`[data-act=skin][data-skin=${skin}]`)?.focus(); toast(T.skins[skin]); return;
   }
   if (b.dataset.act === "draft") {
     readDraft();

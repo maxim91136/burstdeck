@@ -807,3 +807,13 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 [data-skin="studio"] .window-plate .wordmark .tld { color: #b86e00; opacity: 1; }
 [data-skin="bauhaus"] .window-plate .wordmark .tld { color: #c8331f; opacity: 1; }
 [data-skin="nacht"] .window-plate .wordmark .tld { text-shadow: 0 0 6px rgba(255, 176, 0, 0.6), 0 0 16px rgba(255, 176, 0, 0.3); }
+
+/* ".dev" reddish, like the button; Bauhaus keeps its own red */
+.wordmark .tld { color: #ff6a4d; }
+[data-skin="studio"] .window-plate .wordmark .tld { color: #c4301f; }
+[data-skin="nacht"] .window-plate .wordmark .tld { text-shadow: 0 0 6px rgba(255, 106, 77, 0.6), 0 0 16px rgba(255, 106, 77, 0.3); }
+/* Style names: shown at once on hover or keyboard focus (a tap shows a short note instead) */
+.skin::after { content: attr(data-name); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); padding: 0.2rem 0.5rem; border-radius: 6px; background: rgba(236, 230, 210, 0.97); color: #1b211f; font-size: 0.75rem; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.12s; z-index: 6; }
+@media (hover: hover) { .skin:hover::after { opacity: 1; } }
+.skin:focus-visible::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .skin::after { transition: none; } }
