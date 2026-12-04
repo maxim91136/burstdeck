@@ -46,7 +46,7 @@ export function SAMPLE(now, lang = "en", picked = null) {
         ...S, id: "smpl0001aaaa", recipeId: "measurements", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, diskGiB: 100,
         repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: chosen.maxCents, terms: "sample",
         alt: { market: "spot", maxCents: Math.round(chosen.maxCents * 0.42) }, region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 6,
-        dearer: [["eu-west-2", 861], ["ca-central-1", 866], ["eu-west-3", 872], ["ap-south-1", 880], ["ap-northeast-3", 905], ["ap-southeast-1", 911], ["ap-northeast-2", 915], ["ap-southeast-2", 932], ["ap-northeast-1", 948], ["us-west-1", 956], ["sa-east-1", 1188]].map(([region, fromCents]) => ({ region, fromCents })),
+        dearer: [],
         capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, 61_400),
       },
       {
