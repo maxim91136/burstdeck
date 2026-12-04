@@ -494,7 +494,7 @@ function how(openIt) {
 
 /** For newcomers: from no GitHub account to a downloaded result, in five steps with a picture each. */
 const STARTER_SIGNUP = "https://github.com/signup";
-const GUIDE_PICTURES = false; // set to true once web/guide/step1..5.jpg are in place
+const GUIDE_PICTURES = true;
 function start(connected) {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
   const extra = [link(STARTER_SIGNUP, T.startOpenGithub), link(EXAMPLES_REPO, T.startOpenTemplate), "",
