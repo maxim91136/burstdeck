@@ -3,7 +3,7 @@
 
 const TEXT = {
   de: {
-    explain: "Dein Code, <strong>bis zu 192 Kerne</strong>, ein Knopfdruck. Günstigster Preis gesucht, Höchstpreis vorher, danach ist der Server weg.",
+    explain: "Dein Code, <strong>bis zu 192 Kerne und 768 GB RAM</strong>, ein Knopfdruck. Günstigster Preis gesucht, Höchstpreis vorher, danach ist der Server weg.",
     previewNote: "Vorschau mit Beispielzahlen: kein echter Preis, Server oder Konto.",
     sound: "Ton",
     labNotConnected: "Labor noch nicht verbunden",
@@ -145,7 +145,7 @@ const TEXT = {
     },
   },
   en: {
-    explain: "Your code, <strong>up to 192 cores</strong>, one button. Cheapest price found, maximum shown first, then the server is gone.",
+    explain: "Your code, <strong>up to 192 cores and 768 GB of RAM</strong>, one button. Cheapest price found, maximum shown first, then the server is gone.",
     previewNote: "Preview with sample numbers: no real price, server or account.",
     sound: "Sound",
     labNotConnected: "Lab not connected yet",
