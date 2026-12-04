@@ -19,8 +19,8 @@ let lang = pickLang();
 const SKINS = ["nacht", "studio", "labor", "kristall", "bauhaus"];
 function pickSkin() {
   try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
-  // First visit: follow the device, like the rest of the phone does. Dark -> Nacht, light -> Studio.
-  return matchMedia("(prefers-color-scheme: light)").matches ? "studio" : "nacht";
+  // First visit: Kristall, on every device. A skin someone picked stays theirs.
+  return "kristall";
 }
 let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
