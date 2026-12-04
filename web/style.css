@@ -340,7 +340,7 @@ details[open] > summary .chev svg { transform: rotate(0deg); }
 .toast {
   position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10;
   max-width: min(92vw, 34rem); padding: 0.75rem 1rem; border-radius: var(--r-m);
-  background: rgba(236, 230, 210, 0.96); color: var(--engrave); font-size: 0.9375rem; font-weight: 500;
+  background: rgba(236, 230, 210, 0.97); color: #1b211f; font-size: 0.9375rem; font-weight: 500;
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7);
 }
@@ -785,3 +785,6 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 @media (max-width: 599px) {
   [data-skin="labor"] .window-plate, [data-skin="nacht"] .window-plate, [data-skin="kristall"] .window-plate { transform: translate(-50%, -50%) scale(0.84); }
 }
+
+/* Safari draws its own select and drops our field; draw it ourselves so it matches the inputs in every skin */
+.recipe-form select { -webkit-appearance: none; appearance: none; padding-right: 2.25rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.75rem center; }
