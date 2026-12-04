@@ -4,7 +4,7 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 **Status:** early work in progress, not ready for use.
 
-A project by Dreier Labs.
+A project by Dreier Labs. Website: [burstdeck.dev](https://burstdeck.dev) (not live yet). Contact: kontakt@burstdeck.dev
 
 ## License
 

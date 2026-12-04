@@ -97,3 +97,14 @@ test("stale data: month cost after 6 h, prices after 1 h, a waiting price after 
   // A new price for the same request is a new key: it is watched again.
   assert.deepEqual(L.staleWork({ runs: [{ id: "a", state: "requested", quotedAt: at(11) }] }, now, new Set(["requote:a:old"])).map((w) => w.path), ["runs/a/requote"]);
 });
+
+test("report a problem: a prepared mail to the contact address with technical facts only", async () => {
+  const { texts } = await import("../web/i18n.js");
+  const href = L.reportHref(texts("de"), { page: "https://burstdeck.dev/", lang: "de", skin: "kristall", device: "X".repeat(500), width: 390, height: 844, time: "2026-12-04T18:00:00.000Z" });
+  assert.match(href, /^mailto:kontakt@burstdeck\.dev\?subject=/);
+  const q = new URLSearchParams(href.split("?")[1]);
+  assert.equal(q.get("subject"), "Burstdeck: Problem melden");
+  const body = q.get("body");
+  for (const want of ["Seite: https://burstdeck.dev/", "Sprache: de", "Stil: kristall", "Fenster: 390 x 844", "Zeit: 2026-12-04T18:00:00.000Z"]) assert.ok(body.includes(want), want);
+  assert.ok(body.includes("X".repeat(220)) && !body.includes("X".repeat(221)), "device text is cut");
+});

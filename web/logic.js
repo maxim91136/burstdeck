@@ -70,3 +70,23 @@ export function staleWork(state, nowMs, done = new Set()) {
   }
   return out;
 }
+
+export const REPORT_MAIL = "kontakt@burstdeck.dev";
+
+/**
+ * "Report a problem": a mailto link with a prepared message. Only technical facts for finding the fault
+ * (page, language, style, device, screen, time); no jobs, no repository, no account. Nothing is sent
+ * until the person presses send in their own mail program.
+ */
+export function reportHref(T, info) {
+  const rows = [
+    `${T.reportPage}: ${info.page}`,
+    `${T.reportLang}: ${info.lang}`,
+    `${T.reportSkin}: ${info.skin}`,
+    `${T.reportDevice}: ${String(info.device || "").slice(0, 220)}`,
+    `${T.reportScreen}: ${info.width} x ${info.height}`,
+    `${T.reportTime}: ${info.time}`,
+  ];
+  const body = `${T.reportIntro}\n\n\n\n----\n${rows.join("\n")}\n`;
+  return `mailto:${REPORT_MAIL}?subject=${encodeURIComponent(T.reportSubject)}&body=${encodeURIComponent(body)}`;
+}

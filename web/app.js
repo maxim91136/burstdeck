@@ -30,6 +30,7 @@ const open = new Map(); // which modules and runs are unfolded (kept across refr
 const isOpen = (key) => (open.get(key) ? "open" : "");
 
 // ---------- helpers ----------
+const reportLink = () => L.reportHref(T, { page: location.origin + location.pathname, lang, skin, device: navigator.userAgent, width: innerWidth, height: innerHeight, time: new Date().toISOString() });
 const money = (cents) => L.money(lang, cents);
 const microUsd = (m) => L.microUsd(lang, m);
 const time = (iso) => L.clock(lang, iso);
@@ -124,7 +125,12 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
-  $("#foot-line").innerHTML = `${T.madeBy} <a href="https://dreierlabs.com/" rel="noopener"><b>Dreier Labs™</b></a><span class="dot" aria-hidden="true">·</span><a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a><span class="dot" aria-hidden="true">·</span><a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a>`;
+  const dot = '<span class="dot" aria-hidden="true">·</span>';
+  // Two groups: who makes it, and the links. Side by side on wide screens, one under the other on phones.
+  const foot = `<span class="foot-item">${T.madeBy} <a href="https://dreierlabs.com/" rel="noopener"><b>Dreier Labs™</b></a></span>`
+    + `<span class="foot-item foot-links">${dot}<a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a>${dot}`
+    + `<a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a>${dot}<a class="report" href="mailto:${L.REPORT_MAIL}">${T.reportBtn}</a></span>`;
+  if ($("#foot-line").dataset.html !== foot) { $("#foot-line").innerHTML = foot; $("#foot-line").dataset.html = foot; } // only on a language change
   const acctHtml = accounts(s);
   if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
   $("#accounts").setAttribute("aria-label", T.accountsLabel);
@@ -892,5 +898,7 @@ wide.addEventListener("change", () => { open.clear(); if (state) render(); });
 // A choice in the recipe form that changes what the form says (model, Spot) redraws it at once.
 main.addEventListener("change", (e) => { if (["rf-type", "rf-spot"].includes(e.target.id)) { readDraft(); render(); } });
 
+// "Report a problem" gets its prepared message just before it opens, so time and window size are current.
+for (const ev of ["pointerdown", "focusin", "click"]) $("#foot-line").addEventListener(ev, (e) => { const a = e.target.closest?.("a.report"); if (a) a.href = reportLink(); });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
