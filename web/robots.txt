@@ -1,0 +1,5 @@
+# burstdeck.dev: the public showcase. The real panels sit behind Cloudflare Access; crawlers never get past it.
+User-agent: *
+Allow: /
+
+Sitemap: https://burstdeck.dev/sitemap.xml
