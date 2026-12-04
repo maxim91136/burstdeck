@@ -132,7 +132,8 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
-  $("#accounts").innerHTML = accounts(s);
+  const acctHtml = accounts(s);
+  if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
   $("#accounts").setAttribute("aria-label", T.accountsLabel);
   $("#preview-note").textContent = T.previewNote;
   $("#sound-label").textContent = T.sound;
@@ -223,7 +224,9 @@ function accounts(s) {
   const aws = s.configured
     ? `<a class="key acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`
     : `<a class="key acct" href="https://aws.amazon.com/resources/create-account/" target="_blank" rel="noopener"><span class="lamp" data-on="red" aria-hidden="true"></span>${T.awsNotConnected}<span class="acct-go">${T.createAccount}</span></a>`;
-  return `${aws}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
+  const rights = s.configured ? `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary>
+    <p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>` : "";
+  return `${aws}${rights}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
 }
 
 function strip(s) {
@@ -803,6 +806,14 @@ async function refresh() {
   }
 }
 
+// From the accounts row: open one part of "How it works" and bring it into view.
+$("#accounts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act=open-guide]");
+  if (!b) return;
+  open.set("how", true); open.set(`guide:${b.dataset.part}`, true); render();
+  document.querySelector(`[data-key="guide:${b.dataset.part}"]`)?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+});
+
 // Month cost and the price board are only fetched when asked; once known, they are kept current by themselves
 // (the month cost at most every 6 hours, it costs AWS $0.01 per call; the free price lists every hour).
 const freshened = new Set();
@@ -813,6 +824,13 @@ async function freshen() {
   for (const [key] of due) {
     freshened.add(key);
     try { await api(key, {}); } catch { /* shown as before; the next visit tries again */ }
+  }
+  // A waiting request with a price older than 10 minutes gets a fresh one by itself (price lists are free).
+  for (const r of state.runs.filter((x) => x.state === "requested" && age(x.quotedAt) > 10 * 60_000)) {
+    const key = `requote:${r.id}:${r.quotedAt}`;
+    if (freshened.has(key)) continue;
+    freshened.add(key); due.push([key]);
+    try { await api(`runs/${r.id}/requote`, {}); } catch { /* the ticket keeps its "get a fresh price" button */ }
   }
   if (due.length) { state = await api("state"); render(); }
 }
