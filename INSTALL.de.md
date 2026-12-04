@@ -60,7 +60,7 @@ Du kannst jede Zeile der Vorlagen lesen, bevor etwas angelegt wird, und alles mi
 
 ## 5. Dein erster Job
 
-Öffne **Deine Jobs → Neuer Job** und tipp auf eine der fertigen Vorlagen (zum Beispiel *π schätzen*). Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter.
+Öffne **Deine Jobs → Neuer Job** und tipp unter *Zum Ausprobieren* auf eines der fertigen Beispiele (zum Beispiel *π schätzen*), dann speichern. Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter.
 
 Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, das Repository öffentlich lassen, `run.py` ändern und den Link unter **Neuer Job** einfügen.
 

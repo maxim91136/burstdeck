@@ -36,8 +36,10 @@ test("no case falls through into the next one", () => {
 test("“Get the price” only asks for a price: it never rejects, and it ends in its own break", () => {
   const i = lines.findIndex((l) => /^\s*case "request":/.test(l));
   assert.ok(i > 0, "case request exists");
-  const own = lines[i].replace(/\/\/.*$/, "");
-  assert.match(own, /api\("runs", \{ recipeId: id, market: "spot" \}\)/);
-  assert.match(own, /toast\(T\.priceReady\); break;\s*$/);
-  assert.doesNotMatch(own, /reject/);
+  let j = i + 1;
+  while (!/^\s*case "/.test(lines[j])) j++;
+  const body = lines.slice(i, j).join("\n").replace(/\/\/.*$/gm, "");
+  assert.match(body, /api\("runs", \{ recipeId: id, market: "spot" \}\)/);
+  assert.match(body, /T\.priceReady\)?; break;/);
+  assert.doesNotMatch(body, /reject/);
 });

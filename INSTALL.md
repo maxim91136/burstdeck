@@ -60,7 +60,7 @@ You can read every line of what the templates create before you create it, and d
 
 ## 5. Your first job
 
-Open **Your jobs → New job** and tap one of the ready-made templates (for example *Estimate π*). Get the price, look at the maximum, lift the cover, hold the red button. When the run is done, download its results.
+Open **Your jobs → New job** and tap one of the ready-made examples under *To try it out* (for example *Estimate π*), then save. Get the price, look at the maximum, lift the cover, hold the red button. When the run is done, download its results.
 
 For your own code, start from [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, keep the repository public, change `run.py`, and paste its link into **New job**.
 

@@ -1,7 +1,7 @@
 // Burstdeck panel UI: a console in front of a sealed lab. No framework: one state object from
 // /api/state, rendered into plain HTML. Every number carries the time it was read.
 // Approving needs two deliberate acts: lift the safety cover, then hold the red button for a second.
-import { SAMPLE } from "./sample.js";
+import { Demo } from "./demo.js";
 import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
@@ -20,6 +20,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const HOLD_MS = 1000;
 const ARM_MS = 8000;
 let state = null;
+let showTicket = null; // id of a ticket to bring into view after the next refresh
 let lang = pickLang();
 function pickSkin() {
   let saved = null;
@@ -681,7 +682,7 @@ async function approve(id) {
   const run = state.runs.find((r) => r.id === id);
   try {
     const r = await api(`runs/${id}/approve`, { terms: run.terms });
-    if (r.state === "launch_failed") toast(r.error, "fault"); else toast(T.approved);
+    if (r.state === "launch_failed") toast(r.error, "fault"); else toast(preview ? T.demoApproved : T.approved);
   } catch (e) { toast(e.message, "fault"); }
   for (const h of main.querySelectorAll(".housing[data-armed]")) delete h.dataset.armed;
   await refresh();
@@ -710,8 +711,12 @@ main.addEventListener("click", async (e) => {
   try {
     switch (b.dataset.act) {
       // Every request starts on Spot; one tap on the ticket switches to normal.
-      case "request": await api("runs", { recipeId: id, market: "spot" }); open.set("wait", true); toast(T.priceReady); break;
-      case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
+      case "request": {
+        let r;
+        try { r = await api("runs", { recipeId: id, market: "spot" }); } catch (err) { showTicket = err.runId || err.data?.runId || null; throw err; }
+        open.set("wait", true); showTicket = r?.id || null; toast(preview ? T.demoPriceReady : T.priceReady); break;
+      }
+      case "reject": await api(`runs/${id}/reject`, {}); toast(preview ? T.demoRejected : T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
       case "market": {
@@ -796,7 +801,7 @@ main.addEventListener("click", async (e) => {
   } catch (err) {
     toast(err.message, "fault");
     b.disabled = false;
-    if (b.dataset.act === "market") await refresh(); // undo the early flip
+    if (b.dataset.act === "market" || showTicket) await refresh(); // undo the early flip, or show the ticket that already waits
   }
 });
 
@@ -808,6 +813,11 @@ async function refresh() {
   try {
     state = await api("state");
     render();
+    if (showTicket) { // the ticket that "Get the price" just made, or the one already waiting
+      const t = main.querySelector(`.ticket[data-id="${CSS.escape(showTicket)}"]`) || main.querySelector(`[data-id="${CSS.escape(showTicket)}"]`);
+      t?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+      showTicket = null;
+    }
     freshen();
   } catch (e) {
     main.innerHTML = `<p class="quiet-empty well">${esc(e.message)}</p>`;
@@ -911,16 +921,10 @@ async function switchSound() { // a new style brings its own room tone
 }
 
 // ---------- preview with sample data (design review only, clearly labelled) ----------
-let previewRegion = null;
-let previewMarket = "spot"; // like a real request: Spot first, one tap switches
+const demo = new Demo({ lang: () => lang });
 function previewApi(path, body) {
-  if (path.endsWith("/requote") && body?.region) previewRegion = body.region;
-  if (path.endsWith("/requote") && body?.market) previewMarket = body.market;
-  if (path === "state") return SAMPLE(new Date(), lang, previewRegion, previewMarket);
   if (path === "inspect") return { repo: body.repo || "https://github.com/example/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", branch: "main", name: "sim", files: ["requirements.txt", "main.py"], setup: "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt", run: "python3 main.py" };
-  if (path.endsWith("/result")) return {};
-  if (path.endsWith("/approve")) return { state: "starting" };
-  return {};
+  return demo.handle(path, body);
 }
 if (preview) $("#preview-note").hidden = false;
 wide.addEventListener("change", () => { open.clear(); if (state) render(); });

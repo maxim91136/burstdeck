@@ -819,3 +819,5 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 @media (prefers-reduced-motion: reduce) { .skin::after { transition: none; } }
 /* Who it is for: its own line above the promise on wide screens */
 @media (min-width: 900px) { .explain-0 { display: block; color: var(--text-2); } }
+/* Job names on phones: two lines instead of cut off */
+@media (max-width: 599px) { .rows .name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; } }

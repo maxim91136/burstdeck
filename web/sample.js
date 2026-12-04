@@ -6,8 +6,8 @@ const S = { sample: true };
 const commit = "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39";
 
 const NAMES = {
-  de: { render: "Bilder rendern (480 Bilder)", search: "Primzahl-Suche", data: "Messreihe auswerten" },
-  en: { render: "Render 480 frames", search: "Prime number search", data: "Analyse a measurement series" },
+  de: { render: "Bilder rendern (480 Bilder)", search: "Primzahl-Suche", data: "Messreihe auswerten", pi: "π schätzen" },
+  en: { render: "Render 480 frames", search: "Prime number search", data: "Analyse a measurement series", pi: "Estimate π" },
 };
 
 // Made-up prices per region for the sample ticket (c7a.8xlarge, 4 h, 100 GB), cheapest first. They agree with the
@@ -16,9 +16,12 @@ const SAMPLE_OPTIONS = [
   ["us-east-2", 674], ["eu-north-1", 709], ["eu-central-1", 731], ["eu-west-1", 753], ["us-west-2", 768], ["us-east-1", 674, true],
 ];
 const PER_CORE_OHIO = 52_100; // micro-USD per core hour, the board's c7a price
+/** Made-up normal price per core hour by family, US$. The demo prices its tickets from it too. */
+export const PER_CORE = { c7g: 0.0387, c7a: 0.0521, m7g: 0.0434, m7a: 0.0598, r7a: 0.0745 };
+export const SAMPLE_SPOT = 0.42;
 
 export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
-  const SPOT = 0.42; // sample Spot price as a share of the normal price
+  const SPOT = SAMPLE_SPOT; // sample Spot price as a share of the normal price
   const m = (cents) => (market === "spot" ? Math.round(cents * SPOT) : cents);
   const blockedNote = lang === "de" ? "Kontingent in us-east-1 voll" : "Quota in us-east-1 is full";
   const options = SAMPLE_OPTIONS.filter(([, , b]) => !b).map(([region, maxCents]) => ({ region, maxCents: m(maxCents) }))
@@ -46,6 +49,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
       { ...S, id: "measurements", name: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit },
       { ...S, id: "prime-search", name: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit },
       { ...S, id: "render-frames", name: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit },
+      { ...S, id: "estimate-pi", name: n.pi, type: "c7a.2xlarge", market: "spot", hours: 1, diskGiB: 16, commit },
     ],
     runs: [
       {
@@ -56,12 +60,12 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
         capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, Math.round(PER_CORE_OHIO * (base(chosen.region) / 674) * (market === "spot" ? SPOT : 1))),
       },
       {
-        ...S, id: "smpl0002bbbb", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, diskGiB: 200,
+        ...S, id: "smpl0002bbbb", recipeId: "prime-search", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, diskGiB: 200,
         commit, state: "running", region: "eu-north-1", launchedAt: iso(now, -260), deadlineAt: iso(now, 460), maxCents: 3172, spentCentsUpTo: 1146,
         instanceId: "i-0sample000000001", progress: lang === "de" ? "8.412 von 21.600 Teilaufgaben gelöst" : "8,412 of 21,600 subproblems solved", reportedAt: iso(now, -3), quote: quote(192, 31_720_000, 13_200),
       },
       {
-        ...S, id: "smpl0003cccc", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, diskGiB: 64,
+        ...S, id: "smpl0003cccc", recipeId: "render-frames", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, diskGiB: 64,
         commit, state: "starting", region: "us-east-2", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
         instanceId: "i-0sample000000002", quote: quote(64, 3_120_000, 15_100),
       },
@@ -74,7 +78,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
       // Made-up per-core prices by family; one model is shown as cheaper in a region that is not allowed.
       ranked: TYPES.map(({ type, vcpu }) => {
         const fam = type.split(".")[0];
-        const perCore = { c7g: 0.0387, c7a: 0.0521, m7g: 0.0434, m7a: 0.0598, r7a: 0.0745 }[fam];
+        const perCore = PER_CORE[fam];
         const usd = (perCore * vcpu).toFixed(4);
         return {
           type, usdPerHour: usd, perCoreHourMicro: Math.round(perCore * 1e6), region: fam.endsWith("g") ? "eu-north-1" : "us-east-2",
