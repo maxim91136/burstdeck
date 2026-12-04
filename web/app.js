@@ -541,6 +541,8 @@ function start(connected) {
   });
 }
 
+// Pictures for the seven showcase steps: GitHub, Cloudflare, AWS, copy the panel, login values, connect AWS, first job.
+const INSTALL_PICTURES = ["step2", "cloudflare", "step1", "step3", "step4", "step5", "step6"];
 /** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
@@ -549,7 +551,9 @@ function installCard() {
   return module("install", {
     title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
     body: `<p class="start-intro">${esc(T.installIntro)}</p>
-      <ol class="start-steps no-pics">${T.installSteps.map((st, i) => `<li><div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+      <ol class="start-steps">${T.installSteps.map((st, i) => `<li>
+        <img src="guide/${INSTALL_PICTURES[i]}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">
+        <div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
       <p>${link(L.installUrl(lang), T.installFull)}</p>`,
   });
 }
