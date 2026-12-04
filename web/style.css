@@ -801,3 +801,9 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 @media (max-width: 599px) { .foot-line { flex-direction: column; } .foot-links > .dot:first-child { display: none; } }
 /* Style dots: a comfortable target for a thumb on phones */
 @media (max-width: 599px) { .skins { gap: 8px; } .skin { width: 34px; height: 34px; } }
+
+/* The name is the address: ".dev" in amber, a step quieter than the name */
+.wordmark .tld { color: #ffb000; opacity: 0.9; font-weight: 600; }
+[data-skin="studio"] .window-plate .wordmark .tld { color: #b86e00; opacity: 1; }
+[data-skin="bauhaus"] .window-plate .wordmark .tld { color: #c8331f; opacity: 1; }
+[data-skin="nacht"] .window-plate .wordmark .tld { text-shadow: 0 0 6px rgba(255, 176, 0, 0.6), 0 0 16px rgba(255, 176, 0, 0.3); }
