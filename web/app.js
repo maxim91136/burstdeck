@@ -109,7 +109,8 @@ const LIVE = ["launching", "starting", "running", "ending", "stopping"];
 const stateLabel = (s) => T.states[s] || s;
 
 function module(id, { title, lamp = "", count = "", body, cls = "", defaultOpen = false }) {
-  // Everything starts folded; only what needs you (a request waiting, a server running) opens by itself.
+  // Open by default: what you act on or watch (waiting, running, recipes, other servers while any run).
+  // Folded: reference material (prices, past runs, the guide). A choice by hand wins until reload.
   const isOpen = open.has(id) ? open.get(id) : defaultOpen;
   return `<details class="module ${cls}" data-key="${id}" ${isOpen ? "open" : ""}>
     <summary><span class="lamp" data-on="${lamp}" aria-hidden="true"></span><h2 class="plate">${esc(title)}</h2><span class="count">${count}</span><span class="chev" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span></summary>
@@ -144,13 +145,14 @@ function render() {
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
       title: T.running, lamp: live.length ? "amber" : "", count: live.length ? T.servers(live.length) : T.none,
-      body: live.length ? live.map(running).join("") : `<p class="quiet-empty well">${T.noneRunning}</p>`, cls: "m-run", defaultOpen: live.length > 0,
+      body: live.length ? live.map(running).join("") : `<p class="quiet-empty well">${T.noneRunning}</p>`, cls: "m-run", defaultOpen: true,
     }),
-    module("recipes", { title: T.recipes, count: T.recipeCount(s.recipes.length), body: recipes(s), cls: "m-recipes" }),
+    module("recipes", { title: T.recipes, count: T.recipeCount(s.recipes.length), body: recipes(s), cls: "m-recipes", defaultOpen: true }),
     '</div><div class="col col-info">',
     s.others ? module("others", {
       title: T.othersTitle, lamp: s.others.servers?.length ? "amber" : "", cls: "m-others",
       count: s.others.servers ? (s.others.servers.length ? T.servers(s.others.servers.length) : T.labOff) : "", body: othersCard(s.others),
+      defaultOpen: Boolean(s.others.servers?.length),
     }) : "",
     module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board" }),
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past" }),
