@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { handle, invoke, ALLOWED } from "../src/worker/router.js";
+import { handle, invoke, ALLOWED, panelOrigins } from "../src/worker/router.js";
 import { checkAccess, resetAccessCache } from "../src/worker/access.js";
 import { b64url } from "../src/worker/oidc.js";
 import { DeckError } from "../src/worker/deck.js";
@@ -116,4 +116,19 @@ test("invoke: only known actions, errors become plain answers without internals"
 test("the checked-in CloudFormation template is exactly what the catalog generates", () => {
   const onDisk = readFileSync(new URL("../infra/burstdeck.json", import.meta.url), "utf8");
   assert.equal(onDisk, JSON.stringify(template(), null, 2) + "\n");
+});
+
+test("a second address for the panel: allowed only when listed, the issuer address stays allowed", async () => {
+  resetAccessCache();
+  const token = await accessToken();
+  const env = { ...ENV, PANEL_ORIGINS: "https://pult.example.com, javascript:alert(1), http://plain.example.com, https://x.example.com/" };
+  const post = (origin, e = env) => run(req("/api/runs", { method: "POST", token, headers: { ...write, origin }, body: JSON.stringify({ recipeId: "hello" }) }), e);
+  assert.equal((await post("https://pult.example.com")).status, 200);
+  assert.equal((await post("https://deck.example.com")).status, 200);
+  assert.equal((await post("https://x.example.com")).status, 200);
+  assert.equal((await post("http://plain.example.com")).status, 403, "only https");
+  assert.equal((await post("https://evil.example")).status, 403);
+  assert.equal((await post("https://pult.example.com", ENV)).status, 403, "not listed, not allowed");
+  assert.deepEqual(panelOrigins(env), ["https://deck.example.com", "https://pult.example.com", "https://x.example.com"]);
+  assert.deepEqual(panelOrigins({}), []);
 });

@@ -174,6 +174,7 @@ export class Deck {
     const runs = Object.values(s.runs).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)).slice(0, 50).map((r) => ({ ...r, ...this.spentSoFar(r, now) }));
     return {
       now: now.toISOString(),
+      panelUrl: this.issuer || null, // the address AWS trusts; setup shows it even when the panel is opened elsewhere
       configured: Boolean(s.config),
       region: s.config?.region || null,
       regions: s.config?.regions || [],

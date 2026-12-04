@@ -4,6 +4,9 @@
 //   PANEL_URL    https://your-panel-host (no trailing slash; must equal the stack's PanelUrl)
 //   ACCESS_TEAM  your Cloudflare Access team name
 //   ACCESS_AUD   the Access application's audience tag
+// Optional:
+//   PANEL_ORIGINS  more addresses for the panel, comma-separated (e.g. https://pult.example.com behind the same
+//                  Access application). PANEL_URL stays the issuer AWS trusts; /.well-known/ is served there.
 // The panel runs on its workers.dev address. Put Cloudflare Access in front of it, with a bypass for /.well-known/
 // (AWS must read the signing keys without logging in). The Worker checks Access itself as well and stays shut without it.
 {

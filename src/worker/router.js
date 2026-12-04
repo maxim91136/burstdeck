@@ -27,6 +27,17 @@ const ROUTES = [
 ];
 
 /** deck: { invoke(method, ...args) -> {ok, value} | {ok:false, status, message, extra} } */
+/**
+ * Addresses the panel may be used from: PANEL_URL (also the OIDC issuer AWS trusts, so it never changes
+ * without a step in AWS) plus any in PANEL_ORIGINS, comma-separated, e.g. a custom domain behind the same
+ * Cloudflare Access. Only plain https origins count; anything else is ignored.
+ */
+export function panelOrigins(env) {
+  return [env.PANEL_URL, ...String(env.PANEL_ORIGINS || "").split(",")]
+    .map((o) => String(o || "").trim().replace(/\/+$/, ""))
+    .filter((o) => /^https:\/\/[a-z0-9.-]+$/.test(o));
+}
+
 export async function handle(request, env, { deck, access = checkAccess, accessOpts } = {}) {
   const url = new URL(request.url);
   const p = url.pathname;
@@ -45,7 +56,7 @@ export async function handle(request, env, { deck, access = checkAccess, accessO
   if (request.method !== "GET") {
     if (request.headers.get("x-burstdeck") !== "1") return json({ error: "Missing panel header." }, 403);
     const origin = request.headers.get("origin");
-    if (origin && env.PANEL_URL && origin !== env.PANEL_URL.replace(/\/+$/, "")) return json({ error: "Wrong origin." }, 403);
+    if (origin && env.PANEL_URL && !panelOrigins(env).includes(origin)) return json({ error: "Wrong origin." }, 403);
     if ((request.headers.get("content-type") || "").split(";")[0] !== "application/json") return json({ error: "Send JSON." }, 415);
   }
 

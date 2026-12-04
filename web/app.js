@@ -540,7 +540,7 @@ function start(connected) {
 }
 
 function setup() {
-  const panel = location.origin;
+  const panel = state?.panelUrl || location.origin;
   const dl = `<a href="burstdeck.json" download>${T.downloadTemplate}</a>`;
   const cf = `<a href="https://console.aws.amazon.com/cloudformation/home#/stacks/create" target="_blank" rel="noopener">${T.openCf}</a>`;
   return `<div class="module m-strip"><div class="strip"><span class="region">${T.labNotConnected}</span><span class="strip-controls">${skinSwitch()}${langSwitch()}</span></div></div>` + module("setup", {
