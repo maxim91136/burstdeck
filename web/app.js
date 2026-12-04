@@ -154,8 +154,8 @@ function render() {
   // On a phone they simply stack in this order.
   paint([
     strip(s),
-    showcase ? installCard() : "",
-    start(true),
+    // On the showcase one path for people with nothing yet; the panel's own "New here?" is for people who have their panel.
+    showcase ? installCard() : start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
     module("board", {
       title: T.pricePerCore, body: board(s), cls: "m-board",
@@ -541,7 +541,8 @@ function start(connected) {
 /** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
-  const extra = [link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), link(AWS_SIGNUP, T.startOpenAws), ""];
+  const extra = [link(STARTER_SIGNUP, T.installGithub), link("https://dash.cloudflare.com/sign-up", T.installCloudflare), link(AWS_SIGNUP, T.startOpenAws),
+    link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), "", link(EXAMPLES_REPO, T.startOpenTemplate)];
   return module("install", {
     title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
     body: `<p class="start-intro">${esc(T.installIntro)}</p>
