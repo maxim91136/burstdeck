@@ -151,8 +151,12 @@ function render() {
   paint([
     strip(s),
     start(true),
-    // Prices are what people come for: full width, right at the top, open on a wide screen.
-    module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board", defaultOpen: wide.matches }),
+    // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
+    module("board", {
+      title: T.pricePerCore, body: board(s), cls: "m-board",
+      // Folded by default, but the cheapest per-core price is readable on the bar itself.
+      count: s.board?.ranked?.length ? `${T.fromPerCore(microUsd(Math.min(...s.board.ranked.map((o) => o.perCoreHourMicro))))}<span class="count-extra"> · ${T.readAt(time(s.board.at))}</span>` : s.board ? T.readAt(time(s.board.at)) : "",
+    }),
     '<div class="col col-work">',
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
