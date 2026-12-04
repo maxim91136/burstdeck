@@ -678,15 +678,15 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .start-done::before { content: "✓"; }
 [data-skin="nacht"] .start-done, [data-skin="labor"] .start-done, [data-skin="kristall"] .start-done { color: #7fe0a7; }
 
-/* ---------- the two accounts, right under the intro ---------- */
-.accounts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; padding: 0.75rem 1rem 0.25rem; }
-.acct { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 0.875rem; border-radius: 999px; background: var(--paint-lo); color: var(--text); text-decoration: none; font-size: 0.875rem; font-weight: 600; box-shadow: inset 0 0 0 1px var(--well-line); }
-.acct:hover { background: color-mix(in srgb, var(--plate) 10%, var(--paint-lo)); }
-.acct:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* ---------- the two accounts, right under the intro: real keys of the panel, in each skin's material ---------- */
+.accounts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; padding: 0.875rem 1rem 0.375rem; }
+.key.acct { gap: 0.55rem; min-height: 44px; padding: 0 1.125rem 0 0.95rem; text-decoration: none; font-size: 0.9375rem; }
+.key.acct:hover { filter: brightness(1.06); }
+.key.acct:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .acct-go { font-weight: 500; color: var(--text-2); }
 .acct-go::after { content: " ↗"; }
-.acct-icon { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-[data-skin="bauhaus"] .acct { border-radius: 0; box-shadow: inset 0 0 0 1.5px #161616; }
+.acct .lamp { width: 10px; height: 10px; }
+.acct-icon { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; opacity: 0.85; }
 @media (min-width: 900px) { .explain-2 { display: block; } }
 @media (max-width: 599px) { .acct-go { display: none; } .acct::after { content: "↗"; font-weight: 500; color: var(--text-2); } }
 @media (min-width: 900px) {

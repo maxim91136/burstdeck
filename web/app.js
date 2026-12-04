@@ -221,9 +221,9 @@ const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</spa
 function accounts(s) {
   const region = s.region || "us-east-1";
   const aws = s.configured
-    ? `<a class="acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`
-    : `<a class="acct" href="https://aws.amazon.com/resources/create-account/" target="_blank" rel="noopener"><span class="lamp" data-on="red" aria-hidden="true"></span>${T.awsNotConnected}<span class="acct-go">${T.createAccount}</span></a>`;
-  return `${aws}<a class="acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
+    ? `<a class="key acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`
+    : `<a class="key acct" href="https://aws.amazon.com/resources/create-account/" target="_blank" rel="noopener"><span class="lamp" data-on="red" aria-hidden="true"></span>${T.awsNotConnected}<span class="acct-go">${T.createAccount}</span></a>`;
+  return `${aws}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
 }
 
 function strip(s) {
@@ -241,6 +241,7 @@ function strip(s) {
 function ticket(r) {
   const q = r.quote;
   const stale = Date.parse(state.now) - Date.parse(r.quotedAt) > 10 * 60_000;
+  const locked = stale || r.syncing; // no approval while the panel has not confirmed what is shown
   return `
   <div class="ticket" data-id="${r.id}">
     <div class="ticket-head"><h3 class="ticket-name">${esc(r.recipeName)}${sampleTag(r)}</h3></div>
@@ -253,10 +254,10 @@ function ticket(r) {
       <div class="arm">
         <div class="housing">
           <span class="screw s1"></span><span class="screw s2"></span><span class="screw s3"></span><span class="screw s4"></span>
-          <button class="cover" data-act="arm" aria-label="${T.liftCover}" ${stale ? "disabled" : ""}><span class="hinge"></span><span class="cover-tab">${T.liftCover}</span></button>
-          <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" tabindex="-1" aria-hidden="true" ${stale ? "disabled" : ""}><span class="dome"></span></button></span>
+          <button class="cover" data-act="arm" aria-label="${T.liftCover}" ${locked ? "disabled" : ""}><span class="hinge"></span><span class="cover-tab">${T.liftCover}</span></button>
+          <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" tabindex="-1" aria-hidden="true" ${locked ? "disabled" : ""}><span class="dome"></span></button></span>
         </div>
-        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : T.liftToApprove}</p>
+        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : T.liftToApprove}</p>
       </div>
     </div>
     ${regionPick(r)}
@@ -702,7 +703,17 @@ main.addEventListener("click", async (e) => {
       case "reject": await api(`runs/${id}/reject`, {}); toast(T.rejected); break;
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
-      case "market": await api(`runs/${id}/requote`, { market: b.dataset.market }); break;
+      case "market": {
+        // Both prices are already known: the switch flips at once, the panel confirms in the background.
+        const r = state.runs.find((x) => x.id === id);
+        if (r?.alt && r.alt.market === b.dataset.market) {
+          const was = { market: r.market, maxCents: r.maxCents, asOf: r.quote?.asOf };
+          Object.assign(r, { market: r.alt.market, maxCents: r.alt.maxCents, alt: was, syncing: true });
+          render();
+        }
+        await api(`runs/${id}/requote`, { market: b.dataset.market });
+        break;
+      }
       case "toggle-form": {
         readDraft();
         open.set("form", !open.get("form")); render();
@@ -774,6 +785,7 @@ main.addEventListener("click", async (e) => {
   } catch (err) {
     toast(err.message, "fault");
     b.disabled = false;
+    if (b.dataset.act === "market") await refresh(); // undo the early flip
   }
 });
 
