@@ -154,6 +154,7 @@ function render() {
   // On a phone they simply stack in this order.
   paint([
     strip(s),
+    showcase ? installCard() : "",
     start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
     module("board", {
@@ -534,6 +535,18 @@ function start(connected) {
         ${GUIDE_PICTURES ? `<img src="guide/step${i + 1}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">` : ""}
         <div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
       <p class="rp-note">${esc(T.startTry)}</p>`,
+  });
+}
+
+/** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
+function installCard() {
+  const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  const extra = [link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), link(AWS_SIGNUP, T.startOpenAws), ""];
+  return module("install", {
+    title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
+    body: `<p class="start-intro">${esc(T.installIntro)}</p>
+      <ol class="start-steps no-pics">${T.installSteps.map((st, i) => `<li><div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+      <p>${link(L.INSTALL_URL, T.installFull)}</p>`,
   });
 }
 

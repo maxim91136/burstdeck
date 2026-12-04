@@ -103,3 +103,4 @@ export function pastAtAGlance(runs, shown = 3, max = 30) {
 
 /** Where strangers start: the install guide in the public repository. */
 export const INSTALL_URL = "https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md";
+export const DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck";
