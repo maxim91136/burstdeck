@@ -224,7 +224,7 @@ const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</spa
  * at AWS or GitHub (browsers keep that private); it shows whether its own connection to AWS stands.
  */
 function accounts(s) {
-  if (showcase) return `<a class="key acct" href="${L.INSTALL_URL}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.installOwn}<span class="acct-go">GitHub</span></a>`
+  if (showcase) return `<a class="key acct" href="${L.installUrl(lang)}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.installOwn}<span class="acct-go">GitHub</span></a>`
     + `<button type="button" class="key acct" data-act="open-guide" data-part="0">${T.howItWorks}</button>`
     + `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary><p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>`
     + `<a class="key acct" href="mailto:${L.REPORT_MAIL}">${T.contact}</a>`;
@@ -546,7 +546,7 @@ function installCard() {
     title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
     body: `<p class="start-intro">${esc(T.installIntro)}</p>
       <ol class="start-steps no-pics">${T.installSteps.map((st, i) => `<li><div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
-      <p>${link(L.INSTALL_URL, T.installFull)}</p>`,
+      <p>${link(L.installUrl(lang), T.installFull)}</p>`,
   });
 }
 

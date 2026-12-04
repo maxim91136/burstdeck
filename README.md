@@ -4,7 +4,7 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 **Status:** beta. Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
 
-**Install your own:** [INSTALL.md](INSTALL.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it.
+**Install your own:** [INSTALL.md](INSTALL.md) · [Anleitung auf Deutsch](INSTALL.de.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck)
 

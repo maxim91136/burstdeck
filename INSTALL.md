@@ -1,5 +1,7 @@
 # Install Burstdeck
 
+[Deutsche Anleitung](INSTALL.de.md)
+
 Burstdeck is not a hosted service. You run your own copy: the panel on your own Cloudflare account, the servers on your own AWS account. Nobody else can see your panel or use your AWS account, including us.
 
 **Status: beta.** These steps are complete, but few people have gone through them yet. If something here does not match what you see, please tell us: kontakt@burstdeck.dev or an issue on GitHub.

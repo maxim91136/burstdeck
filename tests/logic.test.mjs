@@ -129,3 +129,8 @@ test("past runs: the ones that really ran come first, rejections wait behind one
   assert.deepEqual(none.first.map((r) => r.id), ["r1", "r2", "r4"]);
   assert.deepEqual(none.rest.map((r) => r.id), ["r7"]);
 });
+
+test("the install guide opens in the reader's language", () => {
+  assert.match(L.installUrl("de"), /INSTALL\.de\.md$/);
+  assert.match(L.installUrl("en"), /\/INSTALL\.md$/);
+});
