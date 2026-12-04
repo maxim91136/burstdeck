@@ -31,7 +31,7 @@ Cloudflare Access setzt einen Login vor das Pult. Das Pult prüft den Login zus�
    - Domain: deine Pult-Adresse ohne `https://`.
    - Policy: **Allow**, bei **Emails** deine eigene E-Mail-Adresse.
    - Speichern. Dann die Anwendung noch einmal öffnen und ihren **Application Audience (AUD) Tag** kopieren.
-3. Leg eine **zweite** Self-hosted-Anwendung für dieselbe Domain an, mit dem **Pfad** `.well-known/` und einer Policy mit der Aktion **Bypass** für **Everyone**. Dort liest AWS die öffentlichen Schlüssel deines Pults, ohne Login. Sonst ist nichts öffentlich.
+3. Leg eine **zweite** Self-hosted-Anwendung für dieselbe Domain an, mit dem **Pfad** `/.well-known/*` und einer Policy mit der Aktion **Bypass** für **Everyone**. Dort liest AWS die öffentlichen Schlüssel deines Pults, ohne Login. Sonst ist nichts öffentlich.
 
 ## 3. Dem Pult sagen, wer es ist
 
@@ -70,6 +70,7 @@ Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim9
 - **Neue AWS-Konten haben kleine Kontingente.** Oft am Anfang nur wenige Kerne. Das Pult sagt dir das vor einem Start und verlinkt die Seite, auf der du AWS um mehr bittest. Das kann Stunden dauern.
 - **Spot kann zurückgeholt werden.** Spot-Server sind oft viel billiger, aber AWS kann sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse.
 - **Keine GPUs, keine Dauerserver, nur AWS.**
+- **Cloudflare-Tarif:** Das Pult ist für den kostenlosen Tarif gebaut. Hast du Workers Paid, kannst du in den Einstellungen des Workers die CPU-Zeit pro Aufruf begrenzen (2000 ms reichen gut), als Schutz gegen eine Endlosschleife.
 - **Updates:** Cloudflare baut dein Pult neu, sobald sich deine Kopie auf GitHub ändert. Für eine neue Burstdeck-Version synchronisierst du deine Kopie auf GitHub mit diesem Repository.
 
 ## Burstdeck wieder entfernen

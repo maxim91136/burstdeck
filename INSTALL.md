@@ -31,7 +31,7 @@ Cloudflare Access puts a login in front of the panel. The panel also checks the 
    - Domain: your panel address without `https://`.
    - Policy: **Allow**, with **Emails** set to your own email address.
    - Save. Then open the application again and copy its **Application Audience (AUD) tag**.
-3. Add a **second** self-hosted application for the same domain with the **path** `.well-known/`, and a policy with the action **Bypass** for **Everyone**. AWS reads your panel's public signing keys there, without logging in. Nothing else is public.
+3. Add a **second** self-hosted application for the same domain with the **path** `/.well-known/*`, and a policy with the action **Bypass** for **Everyone**. AWS reads your panel's public signing keys there, without logging in. Nothing else is public.
 
 ## 3. Tell the panel who it is
 
@@ -70,6 +70,7 @@ For your own code, start from [burstdeck-examples](https://github.com/maxim91136
 - **New AWS accounts have small quotas.** Often only a few cores at first. The panel tells you before a start and links the page where you ask AWS for more, which can take hours.
 - **Spot can be taken back.** Spot servers are often much cheaper, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
 - **No GPUs, no servers that run all the time, AWS only.**
+- **Cloudflare plan:** the panel is built for the free plan. If you are on Workers Paid, you can cap the CPU time per call in the worker's settings (2000 ms is plenty) as a guard against a runaway loop.
 - **Updates:** Cloudflare rebuilds your panel whenever your copy on GitHub changes. To get a new Burstdeck version, sync your copy with this repository on GitHub.
 
 ## Remove Burstdeck
