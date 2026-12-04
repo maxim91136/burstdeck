@@ -151,6 +151,8 @@ function render() {
   paint([
     strip(s),
     start(true),
+    // Prices are what people come for: full width, right at the top, open on a wide screen.
+    module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board", defaultOpen: wide.matches }),
     '<div class="col col-work">',
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
@@ -167,8 +169,6 @@ function render() {
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past", defaultOpen: wide.matches && past.length > 0 }),
     "</div>",
     wide.matches && open.get("form") ? `<section class="form-wide" aria-label="${esc(T.newRecipe)}">${recipeForm()}</section>` : "",
-    // The price board is a wide table: it gets the full width under both columns instead of stretching one of them.
-    module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board", defaultOpen: wide.matches }),
     how(false),
   ].join(""));
 }
