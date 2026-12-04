@@ -124,15 +124,16 @@ function render() {
   const s = state;
   const waiting = s.runs.filter((r) => r.state === "requested");
   const live = s.runs.filter((r) => LIVE.includes(r.state));
+  const others = s.others?.servers?.length || 0; // servers in the account that Burstdeck did not start: they cost money too
   const past = s.runs.filter((r) => !waiting.includes(r) && !live.includes(r));
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
   const dot = '<span class="dot" aria-hidden="true">·</span>';
   // Two groups: who makes it, and the links. Side by side on wide screens, one under the other on phones.
-  const foot = `<span class="foot-item">${T.madeBy} <a href="https://dreierlabs.com/" rel="noopener"><b>Dreier Labs™</b></a></span>`
-    + `<span class="foot-item foot-links">${dot}<a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a>${dot}`
-    + `<a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a>${dot}<a class="report" href="mailto:${L.REPORT_MAIL}">${T.reportBtn}</a></span>`;
+  const foot = `<span class="foot-item">${T.madeBy} <a href="https://dreierlabs.com/" target="_blank" rel="noopener"><b>Dreier Labs™</b></a></span>`
+    + `<span class="foot-item foot-links">${dot}<a href="https://dreierlabs.com/impressum" target="_blank" rel="noopener">${T.legalNotice}</a>${dot}`
+    + `<a href="https://dreierlabs.com/datenschutz" target="_blank" rel="noopener">${T.privacy}</a>${dot}<a class="report" href="mailto:${L.REPORT_MAIL}">${T.reportBtn}</a></span>`;
   if ($("#foot-line").dataset.html !== foot) { $("#foot-line").innerHTML = foot; $("#foot-line").dataset.html = foot; } // only on a language change
   const acctHtml = accounts(s);
   if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
@@ -145,7 +146,7 @@ function render() {
   if (scene !== lastScene) { $("#lab").innerHTML = scene; lastScene = scene; }
   $("#lab-status").textContent = !s.configured ? T.labNotConnected
     : live.length ? T.labRunning(live.length, waiting.length)
-    : waiting.length ? T.labWaiting(waiting.length) : T.labIdle;
+    : waiting.length ? T.labWaiting(waiting.length) : others ? T.labIdleOthers(others) : T.labIdle;
 
   if (!s.configured) { paint(setup() + start(false) + how(false)); return; }
 
@@ -164,7 +165,7 @@ function render() {
     waiting.length ? module("wait", { title: T.waiting, lamp: "red", count: T.requests(waiting.length), body: waiting.map(ticket).join(""), cls: "m-wait", defaultOpen: true }) : "",
     module("run", {
       title: T.running, lamp: live.length ? "amber" : "", count: live.length ? T.servers(live.length) : T.none,
-      body: live.length ? live.map(running).join("") : `<p class="quiet-empty well">${T.noneRunning}</p>`, cls: "m-run", defaultOpen: true,
+      body: live.length ? live.map(running).join("") : `<p class="quiet-empty well">${others ? T.noneRunningOthers(others) : T.noneRunning}</p>`, cls: "m-run", defaultOpen: true,
     }),
     module("recipes", { title: T.recipes, count: T.recipeCount(s.recipes.length), body: recipes(s), cls: "m-recipes", defaultOpen: true }),
     '</div><div class="col col-info">',
@@ -276,7 +277,7 @@ function ticket(r) {
       <dl>
         <dt>${T.code}</dt><dd>${esc(r.repo || "")} @ ${esc(r.commit.slice(0, 12))}</dd>
         <dt>${T.perCoreHour}</dt><dd>${microUsd(q.perCoreHourMicro)}</dd>
-        <dt>${T.yourQuota}</dt><dd>${r.capacity?.quota ?? T.unknown} vCPU</dd>
+        <dt>${T.yourQuota}</dt><dd>${r.capacity?.quota ?? T.unknown} ${T.cores}</dd>
         <dt>${T.notIncluded}</dt><dd>${esc(T.excludes.join(", "))}</dd>
       </dl>
     </details>
@@ -504,8 +505,8 @@ function history(runs) {
   const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
       ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`;
-  // The newest three are enough at a glance; the rest waits behind one tap.
-  const first = runs.slice(0, 3), rest = runs.slice(3, 30);
+  // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.
+  const { first, rest } = L.pastAtAGlance(runs);
   return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}`;
 }
 

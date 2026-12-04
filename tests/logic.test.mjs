@@ -119,3 +119,13 @@ test("the showcase is burstdeck.dev or #showcase, never the real panel", () => {
   assert.equal(at("notburstdeck.dev"), false);
   assert.equal(at("localhost", "#preview"), false);
 });
+
+test("past runs: the ones that really ran come first, rejections wait behind one tap", () => {
+  const runs = ["r1", "r2", "x3", "r4", "x5", "x6", "r7"].map((id) => ({ id, ...(id.startsWith("x") ? { launchedAt: "2026-12-04T10:00:00Z" } : {}) }));
+  const { first, rest } = L.pastAtAGlance(runs);
+  assert.deepEqual(first.map((r) => r.id), ["x3", "x5", "x6"]);
+  assert.deepEqual(rest.map((r) => r.id), ["r1", "r2", "r4", "r7"]);
+  const none = L.pastAtAGlance(runs.filter((r) => !r.launchedAt));
+  assert.deepEqual(none.first.map((r) => r.id), ["r1", "r2", "r4"]);
+  assert.deepEqual(none.rest.map((r) => r.id), ["r7"]);
+});

@@ -93,3 +93,10 @@ export function reportHref(T, info) {
 
 /** The public showcase: burstdeck.dev (and www), or #showcase for a local look. Never the real panel's address. */
 export const isShowcase = (loc) => /^(www\.)?burstdeck\.dev$/.test(loc.hostname) || (loc.hash || "").startsWith("#showcase");
+
+/** Past runs at a glance: the newest three that really ran (they have results); everything else behind one tap. */
+export function pastAtAGlance(runs, shown = 3, max = 30) {
+  const ran = runs.filter((r) => r.launchedAt);
+  const first = (ran.length ? ran : runs).slice(0, shown);
+  return { first, rest: runs.filter((r) => !first.includes(r)).slice(0, max) };
+}

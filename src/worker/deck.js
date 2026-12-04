@@ -264,10 +264,10 @@ export class Deck {
     const compute = run.market === "spot"
       ? await prices.spotHourly(this.ctx, c, region, run.type).catch(() => null)
       : od?.byRegion?.[region] || null;
-    const disk = (await this.cachedPrice(s, "gp3", 24 * 3600_000, () => prices.diskByRegion(this.ctx, c)))?.byRegion?.[region] || null;
+    const disk = (await this.cachedPrice(s, "gp3", 3600_000, () => prices.diskByRegion(this.ctx, c)))?.byRegion?.[region] || null;
     const ipv4 = lowerBound
       ? { usdPerHour: "0", at: this.ctx.now().toISOString() }
-      : await this.cachedPrice(s, `ipv4:${region}`, 24 * 3600_000, () => prices.publicIpv4Hourly(this.ctx, c, region));
+      : await this.cachedPrice(s, `ipv4:${region}`, 3600_000, () => prices.publicIpv4Hourly(this.ctx, c, region));
     const missing = [!compute && `${run.type} (${run.market})`, !disk && "disk", !ipv4 && "public IPv4"].filter(Boolean);
     if (missing.length) return { region, missing };
     return { region, compute, q: quote({ type: run.type, market: run.market, hours: run.hours, diskGiB: run.diskGiB, prices: { compute, disk, ipv4 } }) };

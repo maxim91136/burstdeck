@@ -799,3 +799,5 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .foot-seal:empty { display: none; }
 .foot-item { display: inline-flex; align-items: center; column-gap: 0.5rem; white-space: nowrap; }
 @media (max-width: 599px) { .foot-line { flex-direction: column; } .foot-links > .dot:first-child { display: none; } }
+/* Style dots: a comfortable target for a thumb on phones */
+@media (max-width: 599px) { .skins { gap: 8px; } .skin { width: 34px; height: 34px; } }
