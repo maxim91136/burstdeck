@@ -3,7 +3,7 @@
 
 const TEXT = {
   de: {
-    explain: "Große Server im <strong>eigenen AWS-Konto</strong> für einen Job: Höchstpreis vorher, Start nur auf deinen Knopfdruck, danach löscht sich der Server selbst.",
+    explain: "Dein Code, <strong>bis zu 192 Kerne</strong>, ein Knopfdruck. Vorher siehst du, was es höchstens kostet, danach ist der Server wieder weg.",
     previewNote: "Vorschau mit Beispielzahlen: kein echter Preis, Server oder Konto.",
     sound: "Ton",
     labNotConnected: "Labor noch nicht verbunden",
@@ -145,7 +145,7 @@ const TEXT = {
     },
   },
   en: {
-    explain: "Big servers in <strong>your own AWS account</strong> for one job: maximum price first, start only when you press the button, then the server deletes itself.",
+    explain: "Your code, <strong>up to 192 cores</strong>, one button. First you see the most it can cost, afterwards the server is gone again.",
     previewNote: "Preview with sample numbers: no real price, server or account.",
     sound: "Sound",
     labNotConnected: "Lab not connected yet",
