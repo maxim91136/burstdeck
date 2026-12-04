@@ -728,3 +728,46 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .foot-links { display: flex; gap: 1.25rem; }
 .foot-links a { display: inline-flex; align-items: center; min-height: 32px; }
 .wordmark-mark { width: 1.75rem; height: 1.75rem; flex: none; }
+
+/* ---------- the name inside the hall: a sign behind the glass, made of each hall's own material ---------- */
+.lab-film { z-index: 0; }
+.window-plate { z-index: 1; left: 50%; top: 50%; transform: translate(-50%, -54%); align-items: center; gap: 0.2rem; pointer-events: none; }
+.window-plate .wordmark { background: none; box-shadow: none; padding: 0; color: #f3f1ea; font-size: 1.5rem; }
+.window-plate .tagline { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; font-size: 0.75rem; letter-spacing: 0.04em; color: rgba(243, 241, 234, 0.82); }
+.window-plate .wordmark-mark { width: 2rem; height: 2rem; }
+@media (max-width: 599px) { .window-plate .wordmark { font-size: 1.25rem; } .window-plate .wordmark-mark { width: 1.6rem; height: 1.6rem; } .window-plate .tagline { font-size: 0.6875rem; } }
+
+/* Labor: a backlit hall sign hung over the aisle, a touch soft because it is far away */
+[data-skin="labor"] .window-plate { padding: 0.45rem 0.9rem 0.5rem; border-radius: 6px; background: rgba(18, 22, 20, 0.8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 18px rgba(255, 236, 190, 0.18); filter: blur(0.25px); }
+[data-skin="labor"] .window-plate .tagline { color: #c9d6d1; }
+
+/* Studio: painted on the white wall on the right, above the plants, turned with the wall */
+[data-skin="studio"] .window-plate { left: auto; right: 13%; transform: translateY(-62%) perspective(700px) rotateY(-24deg); mix-blend-mode: multiply; }
+[data-skin="studio"] .window-plate .wordmark { color: #2a2d2f; }
+[data-skin="studio"] .window-plate .tagline { color: #50565a; }
+@media (max-width: 599px) { [data-skin="studio"] .window-plate { right: 6%; transform: translateY(-58%) perspective(500px) rotateY(-18deg) scale(0.9); } }
+
+/* Nacht: neon at the vanishing point at the end of the corridor */
+[data-skin="nacht"] .window-plate .wordmark { color: #eef3ff; text-shadow: 0 0 4px #9cc0ff, 0 0 14px rgba(138, 180, 255, 0.75), 0 0 30px rgba(138, 180, 255, 0.35); }
+[data-skin="nacht"] .window-plate .wordmark-mark { filter: drop-shadow(0 0 6px rgba(255, 176, 0, 0.55)); }
+[data-skin="nacht"] .window-plate .tagline { color: #c7d6ff; text-shadow: 0 0 8px rgba(138, 180, 255, 0.5); }
+
+/* Kristall: etched into a pane of glass between the columns */
+[data-skin="kristall"] .window-plate { padding: 0.5rem 1rem 0.55rem; border-radius: 12px; background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 30px -12px rgba(120, 110, 255, 0.45); }
+[data-skin="kristall"] .window-plate .wordmark { color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.25); }
+[data-skin="kristall"] .window-plate .tagline { color: #d6d9f5; }
+
+/* Bauhaus: painted flat on the wall, no shadow, no glow */
+[data-skin="bauhaus"] .window-plate { padding: 0.35rem 0.8rem 0.45rem; background: #f6efdd; box-shadow: inset 0 0 0 3px #161616; border-radius: 0; }
+[data-skin="bauhaus"] .window-plate .wordmark { color: #161616; }
+[data-skin="bauhaus"] .window-plate .tagline { color: #161616; }
+
+@media (prefers-reduced-transparency: reduce) { [data-skin="kristall"] .window-plate { background: rgba(18, 20, 41, 0.92); } }
+.window-plate .tagline { white-space: nowrap; }
+[data-skin="studio"] .window-plate { transform: translateY(-80%) perspective(700px) rotateY(-24deg); }
+@media (max-width: 599px) {
+  .window-plate { top: 40%; transform: translate(-50%, -50%) scale(0.92); }
+  [data-skin="studio"] .window-plate { left: 50%; right: auto; transform: translate(-50%, -50%) scale(0.92); }
+}
+[data-skin="studio"] .window-plate { mix-blend-mode: normal; }
+[data-skin="studio"] .window-plate .wordmark, [data-skin="studio"] .window-plate .tagline { text-shadow: 0 0 6px rgba(255, 255, 255, 0.95), 0 0 14px rgba(255, 255, 255, 0.8); }
