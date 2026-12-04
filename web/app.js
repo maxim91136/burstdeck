@@ -788,11 +788,11 @@ async function refresh() {
 }
 
 // Month cost and the price board are only fetched when asked; once known, they are kept current by themselves
-// (the month cost at most every 6 hours, it costs AWS $0.01 per call; the price lists once a day).
+// (the month cost at most every 6 hours, it costs AWS $0.01 per call; the free price lists every hour).
 const freshened = new Set();
 async function freshen() {
   const age = (iso) => Date.now() - Date.parse(iso);
-  const due = [["spend", state.spend, 6 * 3600_000], ["board", state.board, 24 * 3600_000]]
+  const due = [["spend", state.spend, 6 * 3600_000], ["board", state.board, 3600_000]]
     .filter(([key, v, max]) => v?.at && age(v.at) > max && !freshened.has(key));
   for (const [key] of due) {
     freshened.add(key);

@@ -572,7 +572,7 @@ export class Deck {
     const offers = [];
     // For each type, the cheapest of the allowed regions (one Price List call per type covers every region).
     for (const type of TYPE_NAMES) {
-      const all = await this.cachedPrice(s, `od:${type}`, 24 * 3600_000, () => prices.onDemandByRegion(this.ctx, c, type));
+      const all = await this.cachedPrice(s, `od:${type}`, 3600_000, () => prices.onDemandByRegion(this.ctx, c, type));
       const best = s.config.regions.map((region) => ({ region, p: all?.byRegion?.[region] })).filter((x) => x.p)
         .sort((a, b) => Number(a.p.usdPerHour) - Number(b.p.usdPerHour))[0];
       // The same list also shows what the type costs in the standard regions this stack does not allow,
