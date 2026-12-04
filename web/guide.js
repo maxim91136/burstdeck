@@ -20,11 +20,11 @@ export const GUIDE = {
       ],
     },
     {
-      h: "Wer darf was, und warum es keine Schlüssel gibt",
+      h: "Wer darf was, und warum keine AWS-Zugangsschlüssel gespeichert sind",
       p: [
-        "Es gibt keine Zugangsschlüssel, die man stehlen könnte. Das Pult unterschreibt für jeden Schritt ein Token, das 5 Minuten gilt. AWS prüft die Unterschrift und gibt dafür Rechte für höchstens 15 Minuten.",
+        "Es sind keine AWS-Zugangsschlüssel gespeichert, die man stehlen könnte. Das Pult hat nur seinen eigenen Signierschlüssel. Damit unterschreibt es für jeden Schritt ein Token, das 5 Minuten gilt. AWS prüft die Unterschrift und gibt dafür Rechte für höchstens 15 Minuten.",
         "Die Start-Rolle darf nur das, was du gerade freigegeben hast: genau diesen Lauf, genau diesen Servertyp, genau diese Region. Sie darf nur Servertypen aus dem Katalog starten, nur mit dem offiziellen Ubuntu, nur mit begrenzter Festplatte und nur hinter der geschlossenen Firewall. Sie kann keinen Server löschen, nichts lesen und keine Rechte ändern.",
-        "Die Beobachter-Rolle darf Preise, Kontingente, Kosten und Ergebnisse lesen und nur Burstdeck-Server beenden. Sie kann keinen Server starten und keine Firewall öffnen.",
+        "Die Beobachter-Rolle darf Preise, Kontingente, Kosten, das Budget und die Ergebnisse lesen, Server in den erlaubten Regionen auflisten, je Region eine geschlossene Firewall-Gruppe anlegen, für die Einrichtungsprüfung die eigenen Rollen ansehen und nur Burstdeck-Server beenden. Sie kann keinen Server starten und keine Firewall öffnen.",
         "Die Server selbst dürfen nur ihre Ergebnisse in deinen Speicher schreiben. Von außen kommt niemand auf sie: Es gibt keinen SSH-Zugang und keinen offenen Port.",
       ],
     },
@@ -102,11 +102,11 @@ export const GUIDE = {
       ],
     },
     {
-      h: "Who may do what, and why there are no keys",
+      h: "Who may do what, and why no AWS access keys are stored",
       p: [
-        "There are no access keys that could be stolen. For each step the panel signs a token that is valid for 5 minutes. AWS checks the signature and grants rights for at most 15 minutes.",
+        "No AWS access keys are stored that could be stolen. The panel has only its own signing key. With it, for each step the panel signs a token that is valid for 5 minutes. AWS checks the signature and grants rights for at most 15 minutes.",
         "The start role can only do what you just approved: this run, this server type, this region. It can only start catalog types, only official Ubuntu, only with a limited disk and only behind the closed firewall. It cannot delete a server, read anything or change any rights.",
-        "The watch role can read prices, quotas, costs and results, and end Burstdeck servers only. It cannot start a server or open a firewall.",
+        "The watch role can read prices, quotas, costs, the budget and the results, list servers in the allowed regions, create one closed firewall group per region, look at its own roles for the setup check, and end Burstdeck servers only. It cannot start a server or open a firewall.",
         "The servers can only write their results to your bucket. Nobody gets in from outside: there is no SSH and no open port.",
       ],
     },

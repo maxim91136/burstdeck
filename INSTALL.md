@@ -9,8 +9,8 @@ Burstdeck is not a hosted service. You run your own copy: the panel on your own 
 ## What you need
 
 - A **GitHub** account (free). Your own scripts live there.
-- A **Cloudflare** account (the free plan is enough). Your panel runs there, behind a login only you can pass.
-- An **AWS** account with a payment method. The servers run there and AWS bills you directly. Burstdeck never touches your money.
+- A **Cloudflare** account (the free plan is enough). Your panel runs there, behind a login only you can pass. When you first open Zero Trust (step 2), Cloudflare asks for a payment method even for the free plan; nothing is charged.
+- An **AWS** account with a payment method. The servers run there and AWS bills you directly. Burstdeck never touches your money, and it stores no AWS access keys.
 
 You need no command line. Everything below happens in the three websites.
 
@@ -26,7 +26,7 @@ When it is done, open **Workers & Pages → burstdeck**. Your panel's address is
 
 Cloudflare Access puts a login in front of the panel. The panel also checks the login itself and stays closed without it.
 
-1. In Cloudflare, open **Zero Trust**. The first time, you choose a **team name** (free for up to 50 users). Write it down.
+1. In Cloudflare, open **Zero Trust**. The first time, you choose a **team name** and the **Free** plan (up to 50 users). Cloudflare asks for a payment method here even for the free plan; nothing is charged. Write the team name down.
 2. Go to **Access → Applications → Add an application → Self-hosted**.
    - Domain: your panel address without `https://`.
    - Policy: **Allow**, with **Emails** set to your own email address.

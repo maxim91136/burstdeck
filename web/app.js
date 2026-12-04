@@ -129,6 +129,8 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
+  document.title = T.pageTitle;
+  $(".tagline").textContent = T.tagline;
   const dot = '<span class="dot" aria-hidden="true">·</span>';
   // Two groups: who makes it, and the links. Side by side on wide screens, one under the other on phones.
   const foot = `<span class="foot-item">${T.madeBy} <a href="https://dreierlabs.com/" target="_blank" rel="noopener"><b>Dreier Labs™</b></a></span>`
@@ -144,9 +146,10 @@ function render() {
   $("#lab").setAttribute("viewBox", `0 0 ${W} 170`);
   const scene = labScene(s.configured ? live.length : 0, W);
   if (scene !== lastScene) { $("#lab").innerHTML = scene; lastScene = scene; }
-  $("#lab-status").textContent = !s.configured ? T.labNotConnected
+  const labStatus = !s.configured ? T.labNotConnected
     : live.length ? T.labRunning(live.length, waiting.length)
     : waiting.length ? T.labWaiting(waiting.length) : others ? T.labIdleOthers(others) : T.labIdle;
+  $("#lab-status").textContent = showcase ? T.sampleStatus(labStatus) : labStatus;
 
   if (!s.configured) { paint(setup() + start(false) + how(false)); return; }
 
@@ -245,7 +248,7 @@ function strip(s) {
   const where = T.regionsStrip(regions.length, place(s.region));
   return `<div class="module m-strip"><div class="strip">
     <details class="region-info" data-key="region-info" ${isOpen("region-info")}><summary class="region">${esc(where)}<span class="info-dot" aria-hidden="true">?</span></summary>
-      <div class="region-pop"><p>${esc(T.regionsAllowed(regions.map(place).join(", ")))}</p><p>${esc(T.regionsHow)}</p><p>${esc(T.regionsElsewhere)}</p></div></details>
+      <div class="region-pop"><p>${esc((showcase ? T.regionsAllowedSample : T.regionsAllowed)(regions.map(place).join(", ")))}</p><p>${esc(T.regionsHow)}</p><p>${esc(T.regionsElsewhere)}</p></div></details>
     <span class="strip-controls">${skinSwitch()}${langSwitch()}</span><span class="money">${m}</span></div></div>`;
 }
 
@@ -486,7 +489,7 @@ const usd4 = (usd) => new Intl.NumberFormat(lang, { style: "currency", currency:
 /** Servers in the account that Burstdeck did not start. Only shown: nothing here can start or stop them. */
 function othersCard(o) {
   const usd2 = (v) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(v);
-  const parts = [`<p class="rp-note">${esc(T.othersReadOnly)}</p>`];
+  const parts = [`<p class="rp-note">${esc(showcase ? T.othersReadOnlySample : T.othersReadOnly)}</p>`];
   if (o.problem === "not-set-up") return parts.concat(`<p class="rp-note">${esc(T.othersSetUp)}</p>`).join("");
   if (o.problem) parts.push(`<p class="lab-warn">${esc(T.othersFailed(o.problem))}</p>`);
   if (!o.servers) return parts.join("");

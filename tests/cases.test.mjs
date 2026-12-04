@@ -32,3 +32,12 @@ test("no case falls through into the next one", () => {
     assert.match(body, /(break|return|throw[^;]*);\s*(})?\s*$/, `case "${m[1]}" (web/app.js:${i + 1}) does not end with break, return or throw`);
   }
 });
+
+test("“Get the price” only asks for a price: it never rejects, and it ends in its own break", () => {
+  const i = lines.findIndex((l) => /^\s*case "request":/.test(l));
+  assert.ok(i > 0, "case request exists");
+  const own = lines[i].replace(/\/\/.*$/, "");
+  assert.match(own, /api\("runs", \{ recipeId: id, market: "spot" \}\)/);
+  assert.match(own, /toast\(T\.priceReady\); break;\s*$/);
+  assert.doesNotMatch(own, /reject/);
+});

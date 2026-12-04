@@ -9,8 +9,8 @@ Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene 
 ## Was du brauchst
 
 - Ein **GitHub**-Konto (kostenlos). Dort liegen deine eigenen Skripte.
-- Ein **Cloudflare**-Konto (der kostenlose Tarif reicht). Dort läuft dein Pult, hinter einem Login, durch den nur du kommst.
-- Ein **AWS**-Konto mit Zahlungsmittel. Dort laufen die Server, und AWS rechnet direkt mit dir ab. Burstdeck sieht dein Geld nie.
+- Ein **Cloudflare**-Konto (der kostenlose Tarif reicht). Dort läuft dein Pult, hinter einem Login, durch den nur du kommst. Beim ersten Öffnen von Zero Trust (Schritt 2) verlangt Cloudflare auch für den Gratis-Tarif ein Zahlungsmittel; berechnet wird nichts.
+- Ein **AWS**-Konto mit Zahlungsmittel. Dort laufen die Server, und AWS rechnet direkt mit dir ab. Burstdeck sieht dein Geld nie und speichert keine AWS-Zugangsschlüssel.
 
 Eine Kommandozeile brauchst du nicht. Alles Folgende passiert auf den drei Webseiten.
 
@@ -26,7 +26,7 @@ Wenn das fertig ist, öffne **Workers & Pages → burstdeck**. Dort steht die Ad
 
 Cloudflare Access setzt einen Login vor das Pult. Das Pult prüft den Login zusätzlich selbst und bleibt ohne ihn zu.
 
-1. Öffne in Cloudflare **Zero Trust**. Beim ersten Mal wählst du einen **Teamnamen** (kostenlos für bis zu 50 Nutzer). Schreib ihn dir auf.
+1. Öffne in Cloudflare **Zero Trust**. Beim ersten Mal wählst du einen **Teamnamen** und den **Free**-Tarif (bis zu 50 Nutzer). Cloudflare verlangt dabei auch für den Gratis-Tarif ein Zahlungsmittel; berechnet wird nichts. Schreib dir den Teamnamen auf.
 2. Geh zu **Access → Applications → Add an application → Self-hosted**.
    - Domain: deine Pult-Adresse ohne `https://`.
    - Policy: **Allow**, bei **Emails** deine eigene E-Mail-Adresse.

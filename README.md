@@ -1,6 +1,6 @@
 # Burstdeck
 
-Burst compute from your phone: start a job on your own AWS account with one tap, see the maximum price before it starts, approve it, and let the server delete itself when it is done. No stored keys.
+Burst compute from your phone: start a job on your own AWS account with one tap, see the maximum price before it starts, approve it, and let the server delete itself when it is done. No stored AWS access keys.
 
 **Status:** beta. Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
 

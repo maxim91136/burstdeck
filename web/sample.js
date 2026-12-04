@@ -10,10 +10,12 @@ const NAMES = {
   en: { render: "Render 480 frames", search: "Prime number search", data: "Analyse a measurement series" },
 };
 
-// Made-up prices per region for the sample ticket, cheapest first. One region is shown as out of quota.
+// Made-up prices per region for the sample ticket (c7a.8xlarge, 4 h, 100 GB), cheapest first. They agree with the
+// sample price board below: 32 cores x $0.0521 x 4 h = $6.67, plus disk and IPv4 = $6.74 in Ohio. One region is out of quota.
 const SAMPLE_OPTIONS = [
-  ["us-east-2", 742], ["eu-north-1", 781], ["eu-central-1", 804], ["eu-west-1", 829], ["us-west-2", 845], ["us-east-1", 742, true],
+  ["us-east-2", 674], ["eu-north-1", 709], ["eu-central-1", 731], ["eu-west-1", 753], ["us-west-2", 768], ["us-east-1", 674, true],
 ];
+const PER_CORE_OHIO = 52_100; // micro-USD per core hour, the board's c7a price
 
 export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
   const SPOT = 0.42; // sample Spot price as a share of the normal price
@@ -24,13 +26,14 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
   const base = (region) => SAMPLE_OPTIONS.find(([r]) => r === region)[1]; // the normal price
   const chosen = options.find((o) => o.region === picked && !o.blocked) || options[0];
   const n = NAMES[lang] || NAMES.en;
-  const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: ["data transfer out of AWS", "S3 storage of results after the run", "taxes"] });
+  const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: lang === "de" ? ["Daten, die AWS verlassen", "Speicher für die Ergebnisse nach dem Lauf", "Steuern"] : ["data transfer out of AWS", "storage of the results after the run", "taxes"] });
   return {
     now: now.toISOString(),
     configured: !location.hash.includes("setup"),
     region: "eu-central-1",
     regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
-    spend: { usd: "4.82", at: iso(now, -95) },
+    // The whole account this month: at least what the runs and other servers below add up to (about $22.76).
+    spend: { usd: "26.18", at: iso(now, -95) },
     // Other servers in the account, read only (made-up).
     others: {
       problem: null, at: iso(now, 0),
@@ -50,7 +53,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
         repo: "https://github.com/example/measurements", commit, state: "requested", requestedAt: iso(now, -2), quotedAt: iso(now, -1), maxCents: chosen.maxCents, terms: "sample",
         alt: market === "spot" ? { market: "on-demand", maxCents: base(chosen.region) } : { market: "spot", maxCents: Math.round(chosen.maxCents * SPOT) }, region: chosen.region, pinnedRegion: picked && chosen.region === picked ? picked : null, options, unpriced: [], regionCount: 6,
         dearer: [],
-        capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, 61_400),
+        capacity: { quota: 192 }, quote: quote(32, chosen.maxCents * 10_000, Math.round(PER_CORE_OHIO * (base(chosen.region) / 674) * (market === "spot" ? SPOT : 1))),
       },
       {
         ...S, id: "smpl0002bbbb", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, diskGiB: 200,
@@ -62,8 +65,8 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
         commit, state: "starting", region: "us-east-2", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
         instanceId: "i-0sample000000002", quote: quote(64, 3_120_000, 15_100),
       },
-      { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), launchedAt: iso(now, -1498), endedAt: iso(now, -1320), spentCentsUpTo: 615 },
-      { ...S, id: "smpl0005eeee", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), launchedAt: iso(now, -2998), endedAt: iso(now, -2890), spentCentsUpTo: 71 },
+      { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), launchedAt: iso(now, -1498), endedAt: iso(now, -1320), spentCentsUpTo: 500 },
+      { ...S, id: "smpl0005eeee", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), launchedAt: iso(now, -2998), endedAt: iso(now, -2890), spentCentsUpTo: 187 },
       { ...S, id: "smpl0006ffff", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit, state: "launch_failed", requestedAt: iso(now, -4400), endedAt: iso(now, -4399), error: lang === "de" ? "Dein vCPU-Kontingent bei AWS ist für diesen Server zu klein." : "Your AWS vCPU quota is too small for this server." },
     ],
     board: {
