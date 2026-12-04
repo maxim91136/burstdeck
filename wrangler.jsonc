@@ -26,13 +26,5 @@
   // in one call, and the signing key is generated once on first use. Measured locally: well under 100 ms
   // each, so this leaves a lot of room while still capping a loop or abuse.
   "limits": { "cpu_ms": 2000 },
-  "observability": { "enabled": true },
-  // Optional, read only: show the runs of another project from a public status file (see src/worker/lab.js).
-  // Burstdeck gets no access there and cannot start or stop anything. Remove both lines to hide the card.
-  "vars": {
-    "LAB_STATUS_URL": "https://raw.githubusercontent.com/maxim91136/beweislage/labor-status/status.json",
-    "LAB_NAME": "Beweislage-Labor",
-    // Also list that project's servers live, through the stack's read-only watch role (CreateWatchRole=Yes).
-    "LAB_TAG": "Projekt=beweislage-labor"
-  }
+  "observability": { "enabled": true }
 }

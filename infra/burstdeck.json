@@ -45,7 +45,7 @@
           "default": "Create the Spot service role? Choose No if this account has used Spot before."
         },
         "CreateWatchRole": {
-          "default": "Let the panel see other servers in this account, read only (to show another project's runs)? It can list servers, nothing else."
+          "default": "Show the other servers of this account in the panel, read only? The panel can then list servers, nothing else."
         }
       }
     }

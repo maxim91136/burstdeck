@@ -147,9 +147,9 @@ function render() {
     }),
     module("recipes", { title: T.recipes, count: T.recipeCount(s.recipes.length), body: recipes(s), cls: "m-recipes" }),
     '</div><div class="col col-info">',
-    s.lab ? module("lab", {
-      title: s.lab.name, lamp: s.lab.running ? "amber" : "", cls: "m-lab",
-      count: s.lab.runs ? (s.lab.running ? T.servers(s.lab.runs.length) : T.labOff) : "", body: labCard(s.lab),
+    s.others ? module("others", {
+      title: T.othersTitle, lamp: s.others.servers?.length ? "amber" : "", cls: "m-others",
+      count: s.others.servers ? (s.others.servers.length ? T.servers(s.others.servers.length) : T.labOff) : "", body: othersCard(s.others),
     }) : "",
     module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board" }),
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past" }),
@@ -450,41 +450,19 @@ function board(s) {
 const cores = (type) => TYPES.find((t) => t.type === type)?.vcpu || 0;
 const usd4 = (usd) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(Number(usd));
 
-/** Another project's runs, read from its public status file. Only shown: nothing here can start or stop. */
-function labCard(l) {
+/** Servers in the account that Burstdeck did not start. Only shown: nothing here can start or stop them. */
+function othersCard(o) {
   const usd2 = (v) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(v);
-  const n = (v) => (v === null || v === undefined ? "–" : new Intl.NumberFormat(lang).format(v));
-  const parts = [`<p class="rp-note">${esc(T.labReadOnly(l.name))}</p>`];
-  if (l.problem) parts.push(`<p class="lab-warn">${esc(T.labProblem(l.problem))}</p>`);
-  if (l.stale && !l.liveAt) parts.push(`<p class="lab-warn">${esc(T.labStale(dayTime(l.at)))}</p>`);
-  if (l.liveProblem && (T.labLiveProblem[l.liveProblem] ?? true)) parts.push(`<p class="rp-note">${esc(T.labLiveProblem[l.liveProblem] || T.labLiveFailed(l.liveProblem))}</p>`);
-  if (!l.runs) return parts.join("");
-  const what = (r) => [r.experiment, r.type, r.market ? T.marketName[r.market] : null].filter(Boolean).join(" · ");
-  const progress = (p) => (p ? `<dl class="lab-nums">
-      <div><dt>${T.labRuledOut}</dt><dd>${n(p.ruledOut)}</dd></div>
-      <div><dt>${T.labSplit}</dt><dd>${n(p.split)}</dd></div>
-      <div><dt>${T.labWaiting}</dt><dd>${n(p.waiting)}</dd></div></dl>` : "");
-  const live = l.runs.map((r) => {
-    const used = r.maxHours && r.minutes !== null ? Math.min(1, r.minutes / (r.maxHours * 60)) : 0;
-    const lit = Math.round(used * 24);
-    const cells = Array.from({ length: 24 }, (_, i) => `<i class="${i < lit ? (i >= 20 ? "late" : "used") : ""}"></i>`).join("");
-    return `<div class="lab-run well">
-      <p class="name"><span class="lamp" data-on="green" aria-hidden="true"></span>${esc(what(r))}</p>
-      ${r.maxHours ? `<span class="ledbar" role="img" aria-label="${esc(T.labUsed(r.minutes ?? 0, r.maxHours))}">${cells}</span>` : ""}
-      <p class="meta">${esc(T.labRunLine(r.minutes, r.maxHours, r.costUsd !== null ? usd2(r.costUsd) : null, r.usdPerHour !== null ? usd4(r.usdPerHour) : null))}</p>
-      ${r.fresh ? `<p class="meta">${T.labFresh}</p>` : progress(r.progress)}</div>`;
-  }).join("");
-  parts.push(live || `<p class="quiet-empty well">${T.labNoneRunning}</p>`);
-  const recent = [...(l.justEnded || []).map((r) => ({ ...r, justEnded: true })), ...(l.recent || [])].slice(0, 5);
-  if (recent.length) {
-    parts.push(`<h3 class="lab-h">${T.labRecent}</h3><ul class="rows well">${recent.map((r) => `<li><p class="name">${esc(what(r))}</p>
-      <p class="meta">${esc([r.since ? dayTime(r.since) : null, r.minutes !== null ? hm(r.minutes) : null, r.justEnded ? T.labJustEnded : r.event ? T.labEvent[r.event] : r.endedOk ? T.labEndedOk : null,
-        r.progress ? T.labRuledOutShort(n(r.progress.ruledOut)) : null].filter(Boolean).join(", "))}</p>
-      <span class="right">${r.costUsd !== null ? T.labAbout(usd2(r.costUsd)) : ""}</span></li>`).join("")}</ul>`);
-  }
-  const foot = [l.liveAt ? T.labLiveAt(time(l.liveAt)) : null, l.at ? T.labFileAt(dayTime(l.at)) : null, l.credit ? T.labCredit(usd2(l.credit.usd), l.credit.issuedUsd !== null ? usd2(l.credit.issuedUsd) : null) : null,
-    l.quota ? T.labQuota(l.quota.spot, l.quota.onDemand) : null].filter(Boolean);
-  parts.push(`<p class="note">${esc(foot.join(". "))}. ${esc(T.labEstimate)} <a href="${esc(l.source)}" target="_blank" rel="noopener">${T.labSource}</a></p>`);
+  const parts = [`<p class="rp-note">${esc(T.othersReadOnly)}</p>`];
+  if (o.problem === "not-set-up") return parts.concat(`<p class="rp-note">${esc(T.othersSetUp)}</p>`).join("");
+  if (o.problem) parts.push(`<p class="lab-warn">${esc(T.othersFailed(o.problem))}</p>`);
+  if (!o.servers) return parts.join("");
+  if (!o.servers.length) parts.push(`<p class="quiet-empty well">${T.othersNone}</p>`);
+  else parts.push(`<ul class="rows well">${o.servers.map((x) => `<li><p class="name"><span class="lamp" data-on="${x.state === "running" ? "green" : "amber"}" aria-hidden="true"></span>${esc(x.name || x.type || "?")}</p>
+      <p class="meta">${esc([x.name ? x.type : null, T.marketName[x.market], place(x.region), x.minutes !== null ? T.othersSince(hm(x.minutes)) : null,
+        x.state !== "running" ? T.othersState[x.state] || x.state : null, x.usdPerHour ? `${usd4(x.usdPerHour)} ${T.perHour}` : T.othersNoPrice].filter(Boolean).join(" · "))}</p>
+      <span class="right">${x.costUsd !== null ? T.labAbout(usd2(x.costUsd)) : ""}</span></li>`).join("")}</ul>`);
+  parts.push(`<p class="note">${esc(o.at ? T.othersAt(dayTime(o.at)) : "")} ${esc(T.othersEstimate)}</p>`);
   return parts.join("");
 }
 

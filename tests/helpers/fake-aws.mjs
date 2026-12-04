@@ -22,6 +22,7 @@ export const POLICIES = {
   start: props("StartRole").Policies.map((p) => p.PolicyDocument),
   control: props("ControlRole").Policies.map((p) => p.PolicyDocument),
   budgetStop: props("BudgetDenyPolicy").PolicyDocument,
+  watch: props("WatchRole").Policies.map((p) => p.PolicyDocument),
 };
 export const CONNECTION = [
   `region=${REGION}`, `regions=${REGIONS.join(",")}`, `start=arn:aws:iam::${ACC}:role/bd-start`, `control=arn:aws:iam::${ACC}:role/bd-control`,
@@ -117,6 +118,7 @@ export class FakeAws {
   }
   policiesOf(session) {
     if (session.role === "start") return [...POLICIES.start, ...(this.budgetStopAttached ? [POLICIES.budgetStop] : [])];
+    if (session.role === "watch") return POLICIES.watch;
     return POLICIES.control;
   }
 
@@ -125,7 +127,8 @@ export class FakeAws {
     const keys = (await this.deck.jwks()).keys;
     const claims = await verifyToken(p.get("WebIdentityToken"), keys, { issuer: PANEL, now: this.clock.now() });
     if (!claims) return xmlErr(400, "InvalidIdentityToken", "Couldn't verify the token.");
-    const role = p.get("RoleArn").endsWith("/bd-start") ? "start" : p.get("RoleArn").endsWith("/bd-control") ? "control" : null;
+    const arn = p.get("RoleArn");
+    const role = arn.endsWith("/bd-start") ? "start" : arn.endsWith("/bd-control") ? "control" : arn.endsWith("/bd-watch") && this.watchRole ? "watch" : null;
     if (!role || claims.sub !== `burstdeck:${role}`) return xmlErr(403, "AccessDenied", "Not authorized to perform sts:AssumeRoleWithWebIdentity");
     const tags = claims["https://aws.amazon.com/tags"]?.principal_tags || {};
     if (role === "control" && Object.keys(tags).length) return xmlErr(403, "AccessDenied", "Not authorized to perform sts:TagSession");
@@ -147,8 +150,10 @@ export class FakeAws {
       case "RunInstances": return this.runInstances(session, p, arn, region);
       case "DescribeInstances": {
         if (!this.allowed(session, "ec2:DescribeInstances", "*", where)) return denied();
-        const list = [...this.instances.values()].filter((i) => i.tags["burstdeck:managed"] === "true" && i.region === region);
-        return ok(`<DescribeInstancesResponse><reservationSet>${list.map((i) => `<item><instancesSet><item><instanceId>${i.id}</instanceId><instanceType>${i.type}</instanceType><launchTime>${i.launchTime}</launchTime><instanceState><name>${i.state}</name></instanceState>${i.reason ? `<stateReason><message>${i.reason}</message></stateReason>` : ""}<tagSet>${Object.entries(i.tags).map(([k, v]) => `<item><key>${k}</key><value>${v}</value></item>`).join("")}</tagSet></item></instancesSet></item>`).join("")}</reservationSet></DescribeInstancesResponse>`);
+        // Burstdeck asks for its own servers by tag; the watch role asks for every live server.
+        const own = p.get("Filter.1.Name") === "tag:burstdeck:managed";
+        const list = [...this.instances.values()].filter((i) => i.region === region && (own ? i.tags["burstdeck:managed"] === "true" : ["pending", "running", "stopping", "shutting-down"].includes(i.state)));
+        return ok(`<DescribeInstancesResponse><reservationSet>${list.map((i) => `<item><instancesSet><item><instanceId>${i.id}</instanceId><instanceType>${i.type}</instanceType><launchTime>${i.launchTime}</launchTime><instanceState><name>${i.state}</name></instanceState>${i.spot ? "<instanceLifecycle>spot</instanceLifecycle>" : ""}${i.reason ? `<stateReason><message>${i.reason}</message></stateReason>` : ""}<tagSet>${Object.entries(i.tags).map(([k, v]) => `<item><key>${k}</key><value>${v}</value></item>`).join("")}</tagSet></item></instancesSet></item>`).join("")}</reservationSet></DescribeInstancesResponse>`);
       }
       case "TerminateInstances": {
         const i = this.instances.get(p.get("InstanceId.1"));

@@ -272,7 +272,7 @@ export function template() {
           Regions: { default: "Regions where servers may start (comma separated). The panel picks the cheapest of them for each run. Results are always stored in this stack's region." },
           ResultsRetentionDays: { default: "Delete results after this many days" },
           CreateSpotServiceRole: { default: "Create the Spot service role? Choose No if this account has used Spot before." },
-          CreateWatchRole: { default: "Let the panel see other servers in this account, read only (to show another project's runs)? It can list servers, nothing else." },
+          CreateWatchRole: { default: "Show the other servers of this account in the panel, read only? The panel can then list servers, nothing else." },
         },
       },
     },

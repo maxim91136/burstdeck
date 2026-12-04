@@ -17,7 +17,7 @@ import * as prices from "./prices.js";
 import { createKey, mintToken, discovery, jwks } from "./oidc.js";
 import { presignGet } from "./sigv4.js";
 import { inspectRepo, RepoError } from "./repo.js";
-import { LabWatch } from "./lab.js";
+import { OtherServers } from "./others.js";
 
 export class DeckError extends Error {
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
@@ -106,9 +106,8 @@ export class Deck {
     this.env = env;
     this.ctx = { fetch: fetchFn, now };
     this.creds = new Map();
-    // Read-only view of another project's runs, if configured: its status file, and with LAB_TAG also the live
-    // server list through the stack's watch role (it can list servers and nothing else).
-    this.lab = LabWatch.from(env, this.ctx, env?.LAB_TAG ? () => this.labServers(env) : null);
+    // Read only: the other servers in the account (needs the stack's watch role; without it the card says how).
+    this.others = new OtherServers({ list: () => this.listOtherServers(), price: (sv) => this.otherPrice(sv), now: this.ctx.now });
     this.inflight = new Map();
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
@@ -183,16 +182,27 @@ export class Deck {
       spend: s.cache.spend || null,
       board: s.cache.board || null,
       quotas: s.cache.quotas || null,
-      lab: this.lab ? await this.lab.get() : null,
+      others: s.config ? await this.others.get() : null,
     };
   }
 
-  async labServers(env) {
+  async listOtherServers() {
     const s = await this.load();
-    if (!s.config) return null;
-    const [key, value] = String(env.LAB_TAG).split("=");
     const creds = await this.credsFor(s.config, "watch");
-    return aws.describeTaggedInstances(this.ctx, creds, env.LAB_REGION || s.config.region, key, value);
+    const lists = await Promise.all(s.config.regions.map((region) => aws.describeOtherInstances(this.ctx, creds, region)));
+    return lists.flat();
+  }
+
+  /** Current hourly price of a server that is not Burstdeck's: Spot price now, or the on-demand list price. */
+  async otherPrice(sv) {
+    if (!sv.type || !sv.region) return null;
+    const s = await this.load();
+    const c = await this.credsFor(s.config, "control");
+    const p = sv.market === "spot"
+      ? await this.cachedPrice(s, `spot:${sv.region}:${sv.type}`, 10 * 60_000, () => prices.spotHourly(this.ctx, c, sv.region, sv.type))
+      : (await this.cachedPrice(s, `od:${sv.type}`, 24 * 3600_000, () => prices.onDemandByRegion(this.ctx, c, sv.type)))?.byRegion?.[sv.region];
+    await this.save(s);
+    return p || null;
   }
 
   /** Upper-bound estimate of what a run has cost so far: quoted hourly price × hours started (at most the cap). */
