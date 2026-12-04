@@ -1,0 +1,75 @@
+# Install Burstdeck
+
+Burstdeck is not a hosted service. You run your own copy: the panel on your own Cloudflare account, the servers on your own AWS account. Nobody else can see your panel or use your AWS account, including us.
+
+**Status: beta.** These steps are complete, but few people have gone through them yet. If something here does not match what you see, please tell us: kontakt@burstdeck.dev or an issue on GitHub.
+
+## What you need
+
+- A **GitHub** account (free). Your own scripts live there.
+- A **Cloudflare** account (the free plan is enough). Your panel runs there, behind a login only you can pass.
+- An **AWS** account with a payment method. The servers run there and AWS bills you directly. Burstdeck never touches your money.
+
+You need no command line. Everything below happens in the three websites.
+
+## 1. Put the panel on Cloudflare
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck)
+
+The button copies Burstdeck into a repository on your GitHub account, and Cloudflare builds and deploys it from there. Keep the name `burstdeck`.
+
+When it is done, open **Workers & Pages → burstdeck**. Your panel's address is shown there, something like `https://burstdeck.YOUR-NAME.workers.dev`. Write it down: it is your **panel address**. Opening it now shows "Panel is locked". That is correct: it stays locked until step 2.
+
+## 2. Lock the panel with Cloudflare Access
+
+Cloudflare Access puts a login in front of the panel. The panel also checks the login itself and stays closed without it.
+
+1. In Cloudflare, open **Zero Trust**. The first time, you choose a **team name** (free for up to 50 users). Write it down.
+2. Go to **Access → Applications → Add an application → Self-hosted**.
+   - Domain: your panel address without `https://`.
+   - Policy: **Allow**, with **Emails** set to your own email address.
+   - Save. Then open the application again and copy its **Application Audience (AUD) tag**.
+3. Add a **second** self-hosted application for the same domain with the **path** `.well-known/`, and a policy with the action **Bypass** for **Everyone**. AWS reads your panel's public signing keys there, without logging in. Nothing else is public.
+
+## 3. Tell the panel who it is
+
+In **Workers & Pages → burstdeck → Settings → Variables and Secrets**, add three variables of type **Text**:
+
+| Name | Value |
+|---|---|
+| `PANEL_URL` | your panel address, for example `https://burstdeck.YOUR-NAME.workers.dev`, no slash at the end |
+| `ACCESS_TEAM` | your Zero Trust team name |
+| `ACCESS_AUD` | the AUD tag from step 2 |
+
+Deploy. Then check: `https://burstdeck.YOUR-NAME.workers.dev/api/health` must show `"ok":true`. Open your panel address: Cloudflare asks you to log in, then the panel shows its setup screen.
+
+Optional: if you want the panel on a domain of your own, add it to the worker and to the same Access application, and list it in a fourth variable, `PANEL_ORIGINS` (for example `https://panel.example.com`). `PANEL_URL` stays the `workers.dev` address: it is the name AWS trusts.
+
+## 4. Connect your AWS account
+
+The panel's setup screen walks you through this. In short:
+
+1. **Create the Burstdeck stack.** Download the template from the setup screen, open CloudFormation in the AWS console, choose **Create stack** and upload it. Enter your panel address exactly as the setup screen shows it. Choose the regions where servers may run (the default is the 17 regions every AWS account has). Answer *Yes* to the Spot service role only if this account has never used Spot. Answer *Yes* to "Show the other servers of this account" if you want to see them in the panel, read only.
+2. **Set the monthly budget.** Create a second stack from `burstdeck-budget.json` (the setup screen links it). The budget counts your whole AWS account. At 100 %, AWS blocks new Burstdeck starts. Running servers finish within their own time limit. AWS sends a confirmation email first: click the link in it, or no alerts arrive.
+3. **Paste the connection line.** When the stack is complete, copy **PanelConnection** from its **Outputs** tab and paste it into the setup screen.
+4. **Run the setup check.** It tests everything a first start needs with a dry run that starts nothing.
+
+You can read every line of what the templates create before you create it, and delete all of it with one click by deleting the stacks. What is created and why is explained in the panel under **How it works**.
+
+## 5. Your first job
+
+Open **Your jobs → New job** and tap one of the ready-made templates (for example *Estimate π*). Get the price, look at the maximum, lift the cover, hold the red button. When the run is done, download its results.
+
+For your own code, start from [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, keep the repository public, change `run.py`, and paste its link into **New job**.
+
+## Good to know before you start
+
+- **Only public code.** Burstdeck fetches your script from a public Git repository at a fixed version. No private repositories, no secrets, no uploaded input files yet.
+- **New AWS accounts have small quotas.** Often only a few cores at first. The panel tells you before a start and links the page where you ask AWS for more, which can take hours.
+- **Spot can be taken back.** Spot servers are often much cheaper, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
+- **No GPUs, no servers that run all the time, AWS only.**
+- **Updates:** Cloudflare rebuilds your panel whenever your copy on GitHub changes. To get a new Burstdeck version, sync your copy with this repository on GitHub.
+
+## Remove Burstdeck
+
+Delete both stacks in CloudFormation. The results bucket is kept on purpose, so no result is lost by accident: empty and delete it in S3 yourself when you no longer need it. Then delete the worker and the two Access applications in Cloudflare, and your copy on GitHub.

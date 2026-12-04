@@ -100,3 +100,6 @@ export function pastAtAGlance(runs, shown = 3, max = 30) {
   const first = (ran.length ? ran : runs).slice(0, shown);
   return { first, rest: runs.filter((r) => !first.includes(r)).slice(0, max) };
 }
+
+/** Where strangers start: the install guide in the public repository. */
+export const INSTALL_URL = "https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md";

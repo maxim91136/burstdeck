@@ -223,7 +223,8 @@ const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</spa
  * at AWS or GitHub (browsers keep that private); it shows whether its own connection to AWS stands.
  */
 function accounts(s) {
-  if (showcase) return `<button type="button" class="key acct" data-act="open-guide" data-part="0">${T.howItWorks}</button>`
+  if (showcase) return `<a class="key acct" href="${L.INSTALL_URL}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.installOwn}<span class="acct-go">GitHub</span></a>`
+    + `<button type="button" class="key acct" data-act="open-guide" data-part="0">${T.howItWorks}</button>`
     + `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary><p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>`
     + `<a class="key acct" href="mailto:${L.REPORT_MAIL}">${T.contact}</a>`;
   const region = s.region || "us-east-1";

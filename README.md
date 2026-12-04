@@ -2,9 +2,13 @@
 
 Burst compute from your phone: start a job on your own AWS account with one tap, see the maximum price before it starts, approve it, and let the server delete itself when it is done. No stored keys.
 
-**Status:** early work in progress, not ready for use.
+**Status:** beta. Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
 
-A project by Dreier Labs. Website: [burstdeck.dev](https://burstdeck.dev) (not live yet). Contact: kontakt@burstdeck.dev
+**Install your own:** [INSTALL.md](INSTALL.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck)
+
+A project by Dreier Labs. Contact: kontakt@burstdeck.dev
 
 ## License
 
