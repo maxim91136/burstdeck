@@ -725,8 +725,6 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .foot p { margin: 0; }
 .foot a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .foot a:hover { color: var(--text); }
-.foot-links { display: flex; gap: 1.25rem; }
-.foot-links a { display: inline-flex; align-items: center; min-height: 32px; }
 .wordmark-mark { width: 1.75rem; height: 1.75rem; flex: none; }
 
 /* ---------- the name inside the hall: a sign behind the glass, made of each hall's own material ---------- */
@@ -788,3 +786,14 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 
 /* Safari draws its own select and drops our field; draw it ourselves so it matches the inputs in every skin */
 .recipe-form select { -webkit-appearance: none; appearance: none; padding-right: 2.25rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.75rem center; }
+
+/* LED blink offsets (classes instead of inline styles, which the Content-Security-Policy forbids) */
+.lab .led.d0 { animation-delay: -0.00s; } .lab .led.d1 { animation-delay: -0.17s; } .lab .led.d2 { animation-delay: -0.34s; } .lab .led.d3 { animation-delay: -0.51s; } .lab .led.d4 { animation-delay: -0.68s; } .lab .led.d5 { animation-delay: -0.85s; } .lab .led.d6 { animation-delay: -1.02s; } .lab .led.d7 { animation-delay: -1.19s; } .lab .led.d8 { animation-delay: -1.36s; } .lab .led.d9 { animation-delay: -1.53s; } .lab .led.d10 { animation-delay: -1.70s; } .lab .led.d11 { animation-delay: -1.87s; } .lab .led.d12 { animation-delay: -2.04s; } .lab .led.d13 { animation-delay: -2.21s; } .lab .led.d14 { animation-delay: -2.38s; } .lab .led.d15 { animation-delay: -2.55s; } .lab .led.d16 { animation-delay: -2.72s; }
+
+/* Foot in the Dreier Labs look: one line, the seal goes below it once Burstdeck is public */
+.foot { gap: 0; }
+.foot-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 0.5rem; }
+.foot-line a { display: inline-flex; align-items: center; min-height: 44px; }
+.foot-line b { font-weight: 700; color: var(--text); }
+.foot-line .dot { opacity: 0.6; }
+.foot-seal:empty { display: none; }

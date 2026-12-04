@@ -1,0 +1,99 @@
+// The panel's pure logic (web/logic.js), checked without a browser.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as L from "../web/logic.js";
+import { TYPES } from "../web/catalog.generated.js";
+
+test("first visit starts in Kristall; a picked skin stays", () => {
+  assert.equal(L.chooseSkin(null), "kristall");
+  assert.equal(L.chooseSkin("something-old"), "kristall");
+  for (const s of L.SKINS) assert.equal(L.chooseSkin(s), s);
+  assert.ok(L.SKINS.includes(L.FIRST_SKIN));
+});
+
+test("esc makes any text safe inside HTML and attributes", () => {
+  assert.equal(L.esc(`<img src=x onerror="a('b')">&`), "&lt;img src=x onerror=&quot;a(&#39;b&#39;)&quot;&gt;&amp;");
+  assert.equal(L.esc(null), "");
+  assert.equal(L.esc(undefined), "");
+  assert.equal(L.esc(42), "42");
+});
+
+test("money is US dollars from cents, in the panel's language", () => {
+  assert.equal(L.money("en", 742), "$7.42");
+  assert.equal(L.money("de", 742).replace(/\s/g, " "), "7,42 $");
+  assert.equal(L.money("en", 0), "$0.00");
+  assert.equal(L.microUsd("en", 38700), "$0.0387");
+});
+
+test("a clock time alone only for today, older times carry their date", () => {
+  const now = new Date("2026-12-04T15:00:00");
+  assert.doesNotMatch(L.clock("en", "2026-12-04T09:05:00", now), /Dec/);
+  assert.match(L.clock("en", "2026-12-03T22:51:00", now), /Dec/);
+  assert.equal(L.clock("en", "", now), "");
+});
+
+test("minutes between two times are whole and never negative", () => {
+  assert.equal(L.mins("2026-12-04T10:00:00Z", "2026-12-04T11:30:20Z"), 90);
+  assert.equal(L.mins("2026-12-04T11:00:00Z", "2026-12-04T10:00:00Z"), 0);
+});
+
+test("slug: readable, short, ASCII only, never empty", () => {
+  assert.equal(L.slug("Größe & Übung: Straße"), "groesse-uebung-strasse");
+  assert.equal(L.slug("  Café   Résumé  "), "cafe-resume");
+  assert.equal(L.slug(""), "rezept");
+  assert.equal(L.slug("!!!"), "rezept");
+  assert.ok(L.slug("x".repeat(80)).length <= 32);
+});
+
+test("pickType takes the smallest server with enough cores, never bare metal", () => {
+  assert.equal(L.pickType(TYPES, 8, "normal").type, "c7a.2xlarge");
+  assert.equal(L.pickType(TYPES, 3, "normal").type, "c7a.xlarge");
+  assert.equal(L.pickType(TYPES, 192, "normal").type, "c7a.48xlarge");
+  assert.equal(L.pickType(TYPES, 999, "normal").type, "c7a.48xlarge");
+  assert.equal(L.pickType(TYPES, 8, "more").type, "m7a.2xlarge");
+  assert.equal(L.pickType(TYPES, 3, "lots").type, "r7a.4xlarge");
+  for (const [, mem] of L.FAMILIES) for (const c of [1, 2, 8, 32, 64, 192]) assert.doesNotMatch(L.pickType(TYPES, c, mem).type, /metal/);
+});
+
+const draft = {
+  name: " Rechentest mit NumPy ", repo: "https://github.com/example/jobs", commit: "7c8edd9abcdef", setup: "", run: " python3 run.py ",
+  workdir: " matrix ", outputs: "all", patterns: "", progressFile: "", type: "", cores: 8, mem: "normal", spot: true, hours: "1", diskGiB: "",
+};
+
+test("the form becomes a job: trimmed, spot by default, automatic size, 16 GB disk", () => {
+  const r = L.recipeFromDraft(draft, TYPES);
+  assert.deepEqual(r, {
+    id: "rechentest-mit-numpy-7c8edd", name: "Rechentest mit NumPy", repo: draft.repo, commit: draft.commit, setup: "", run: "python3 run.py",
+    workdir: "matrix", outputs: ["**"], type: "c7a.2xlarge", market: "spot", hours: 1, diskGiB: 16,
+  });
+});
+
+test("the form keeps an exact model, normal market, own outputs and a progress file", () => {
+  const r = L.recipeFromDraft({ ...draft, template: "matrix", type: "m7a.8xlarge", spot: false, outputs: "custom", patterns: "out/*.csv\n\n  logs/**  ", progressFile: " progress.json ", workdir: "  " }, TYPES);
+  assert.equal(r.id, "matrix-7c8edd");
+  assert.equal(r.type, "m7a.8xlarge");
+  assert.equal(r.market, "on-demand");
+  assert.deepEqual(r.outputs, ["out/*.csv", "logs/**"]);
+  assert.equal(r.progressFile, "progress.json");
+  assert.equal(r.workdir, ".");
+});
+
+test("stale data: month cost after 6 h, prices after 1 h, a waiting price after 10 min, each once", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const at = (minAgo) => new Date(now - minAgo * 60_000).toISOString();
+  const state = {
+    spend: { at: at(361) }, board: { at: at(61) },
+    runs: [
+      { id: "a", state: "requested", quotedAt: at(11) },
+      { id: "b", state: "requested", quotedAt: at(9) },
+      { id: "c", state: "running", quotedAt: at(120) },
+    ],
+  };
+  const work = L.staleWork(state, now);
+  assert.deepEqual(work.map((w) => w.path), ["spend", "board", "runs/a/requote"]);
+  assert.deepEqual(L.staleWork(state, now, new Set(work.map((w) => w.key))), []);
+  assert.deepEqual(L.staleWork({ spend: { at: at(359) }, board: { at: at(59) }, runs: [] }, now), []);
+  assert.deepEqual(L.staleWork({ spend: null, board: undefined }, now), []);
+  // A new price for the same request is a new key: it is watched again.
+  assert.deepEqual(L.staleWork({ runs: [{ id: "a", state: "requested", quotedAt: at(11) }] }, now, new Set(["requote:a:old"])).map((w) => w.path), ["runs/a/requote"]);
+});

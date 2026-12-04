@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Burst compute on your own AWS account: price first, explicit approval, self-deleting servers, no stored keys.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=20"
   },

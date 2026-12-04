@@ -5,6 +5,8 @@ import { SAMPLE } from "./sample.js";
 import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
+import * as L from "./logic.js";
+import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const main = $("#main");
@@ -16,11 +18,10 @@ const HOLD_MS = 1000;
 const ARM_MS = 8000;
 let state = null;
 let lang = pickLang();
-const SKINS = ["nacht", "studio", "labor", "kristall", "bauhaus"];
 function pickSkin() {
-  try { const saved = localStorage.getItem("burstdeck-skin"); if (SKINS.includes(saved)) return saved; } catch { /* storage may be blocked */ }
-  // First visit: Kristall, on every device. A skin someone picked stays theirs.
-  return "kristall";
+  let saved = null;
+  try { saved = localStorage.getItem("burstdeck-skin"); } catch { /* storage may be blocked */ }
+  return L.chooseSkin(saved); // first visit: Kristall on every device; a skin someone picked stays theirs
 }
 let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
@@ -29,19 +30,10 @@ const open = new Map(); // which modules and runs are unfolded (kept across refr
 const isOpen = (key) => (open.get(key) ? "open" : "");
 
 // ---------- helpers ----------
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const money = (cents) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(cents / 100);
-const microUsd = (m) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(m / 1e6);
-// A clock time alone only for today; anything older carries its date, so "22:51" never passes for this afternoon.
-const time = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-};
+const money = (cents) => L.money(lang, cents);
+const microUsd = (m) => L.microUsd(lang, m);
+const time = (iso) => L.clock(lang, iso);
 const dayTime = (iso) => (iso ? new Date(iso).toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
-const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
 const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
@@ -100,7 +92,7 @@ function labScene(busy, W) {
     const leds = [];
     for (let r = 0; r < 9; r++) for (let c = 0; c < 3; c++) {
       const k = (i * 31 + r * 7 + c * 13) % 17;
-      leds.push(`<rect class="led${k % 5 === 0 ? " a" : ""}" x="${x + 7 + c * 11}" y="${52 + r * 9}" width="6" height="3" rx="1" style="animation-delay:-${(k * 0.17).toFixed(2)}s"/>`);
+      leds.push(`<rect class="led d${k}${k % 5 === 0 ? " a" : ""}" x="${x + 7 + c * 11}" y="${52 + r * 9}" width="6" height="3" rx="1"/>`); // delay by class: the CSP allows no inline styles
     }
     racks.push(`<g class="${on ? "busy" : ""}"><rect class="rack" x="${x}" y="40" width="44" height="104" rx="2"/><rect class="rack-top" x="${x}" y="40" width="44" height="7" rx="2"/>${leds.join("")}<circle class="standby" cx="${x + 38}" cy="135" r="2.2"/></g>`);
   }
@@ -132,7 +124,7 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
-  $("#foot").innerHTML = `<p>${T.byDreierLabs}</p><p class="foot-links"><a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a><a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a></p>`;
+  $("#foot-line").innerHTML = `${T.madeBy} <a href="https://dreierlabs.com/" rel="noopener"><b>Dreier Labs™</b></a><span class="dot" aria-hidden="true">·</span><a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a><span class="dot" aria-hidden="true">·</span><a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a>`;
   const acctHtml = accounts(s);
   if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
   $("#accounts").setAttribute("aria-label", T.accountsLabel);
@@ -357,7 +349,6 @@ function recipes(s) {
 }
 
 // ---------- a recipe in one go: paste a link, check, adjust, save ----------
-const FAMILIES = [["c7a", "normal"], ["m7a", "more"], ["r7a", "lots"]];
 const CORE_CHOICES = [2, 8, 32, 64, 192];
 const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
@@ -373,11 +364,7 @@ const TEMPLATES = [
 ];
 
 /** The smallest catalog server of the chosen kind with at least the chosen number of cores. */
-function pickType(cores, mem) {
-  const fam = FAMILIES.find(([, m]) => m === mem)[0];
-  const list = TYPES.filter((t) => t.type.startsWith(fam + ".") && !t.type.includes("metal")).sort((a, b) => a.vcpu - b.vcpu);
-  return list.find((t) => t.vcpu >= cores) || list.at(-1);
-}
+const pickType = (cores, mem) => L.pickType(TYPES, cores, mem);
 function serverWords(type) {
   const t = TYPES.find((x) => x.type === type);
   const arm = FAMILY_INFO[type.split(".")[0]]?.arch === "arm64";
@@ -446,20 +433,7 @@ function readDraft() {
   });
 }
 
-const slug = (n) => (n || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
-  .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
-
-function recipeFromDraft() {
-  const d = draft;
-  const id = [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
-  return {
-    id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
-    workdir: (d.workdir || ".").trim() || ".",
-    outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
-    ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
-    type: d.type || pickType(d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
-  };
-}
+const recipeFromDraft = () => L.recipeFromDraft(draft, TYPES);
 
 /** Families as headings, every exact model inside: name, size, price per hour and per core, where. */
 function board(s) {
@@ -819,19 +793,10 @@ $("#accounts").addEventListener("click", (e) => {
 // (the month cost at most every 6 hours, it costs AWS $0.01 per call; the free price lists every hour).
 const freshened = new Set();
 async function freshen() {
-  const age = (iso) => Date.now() - Date.parse(iso);
-  const due = [["spend", state.spend, 6 * 3600_000], ["board", state.board, 3600_000]]
-    .filter(([key, v, max]) => v?.at && age(v.at) > max && !freshened.has(key));
-  for (const [key] of due) {
+  const due = L.staleWork(state, Date.now(), freshened);
+  for (const { key, path } of due) {
     freshened.add(key);
-    try { await api(key, {}); } catch { /* shown as before; the next visit tries again */ }
-  }
-  // A waiting request with a price older than 10 minutes gets a fresh one by itself (price lists are free).
-  for (const r of state.runs.filter((x) => x.state === "requested" && age(x.quotedAt) > 10 * 60_000)) {
-    const key = `requote:${r.id}:${r.quotedAt}`;
-    if (freshened.has(key)) continue;
-    freshened.add(key); due.push([key]);
-    try { await api(`runs/${r.id}/requote`, {}); } catch { /* the ticket keeps its "get a fresh price" button */ }
+    try { await api(path, {}); } catch { /* shown as before (a waiting ticket keeps its "get a fresh price" button); the next visit tries again */ }
   }
   if (due.length) { state = await api("state"); render(); }
 }

@@ -1,0 +1,72 @@
+// The panel's pure logic: no page, no network, no storage. app.js draws with it; tests/logic.test.mjs
+// checks it in Node. Everything that decides a number, a name or "is this stale?" belongs here.
+
+export const SKINS = ["nacht", "studio", "labor", "kristall", "bauhaus"];
+export const FIRST_SKIN = "kristall";
+/** A skin someone picked stays theirs; everyone else starts in Kristall. */
+export const chooseSkin = (saved) => (SKINS.includes(saved) ? saved : FIRST_SKIN);
+
+/** Kinds of server in the form: normal, more memory, lots of memory. */
+export const FAMILIES = [["c7a", "normal"], ["m7a", "more"], ["r7a", "lots"]];
+
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export const money = (lang, cents) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(cents / 100);
+export const microUsd = (lang, m) => new Intl.NumberFormat(lang, { style: "currency", currency: "USD", minimumFractionDigits: 4 }).format(m / 1e6);
+
+/** A clock time alone only for today; anything older carries its date, so "22:51" never passes for this afternoon. */
+export function clock(lang, iso, now = new Date()) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Whole minutes from a to b, never negative. */
+export const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+
+export const slug = (n) => (n || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
+
+/** The smallest catalog server of the chosen kind with at least the chosen number of cores (never bare metal). */
+export function pickType(types, cores, mem) {
+  const fam = FAMILIES.find(([, m]) => m === mem)[0];
+  const list = types.filter((t) => t.type.startsWith(fam + ".") && !t.type.includes("metal")).sort((a, b) => a.vcpu - b.vcpu);
+  return list.find((t) => t.vcpu >= cores) || list.at(-1);
+}
+
+/** The job the form describes, as the API stores it. */
+export function recipeFromDraft(d, types) {
+  const id = [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
+  return {
+    id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
+    workdir: (d.workdir || ".").trim() || ".",
+    outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
+    ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
+    type: d.type || pickType(types, d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
+  };
+}
+
+export const SPEND_MAX_AGE_MS = 6 * 3600_000;
+export const BOARD_MAX_AGE_MS = 3600_000;
+export const QUOTE_MAX_AGE_MS = 10 * 60_000;
+
+/**
+ * What the page should fetch fresh by itself: month cost older than 6 h, the price board older than 1 h,
+ * and every waiting request whose price is older than 10 minutes. Each key only once per page (done).
+ * Returns [{ key, path }] in that order.
+ */
+export function staleWork(state, nowMs, done = new Set()) {
+  const age = (iso) => nowMs - Date.parse(iso);
+  const out = [];
+  for (const [key, v, max] of [["spend", state.spend, SPEND_MAX_AGE_MS], ["board", state.board, BOARD_MAX_AGE_MS]]) {
+    if (v?.at && age(v.at) > max && !done.has(key)) out.push({ key, path: key });
+  }
+  for (const r of state.runs || []) {
+    if (r.state !== "requested" || !r.quotedAt || !(age(r.quotedAt) > QUOTE_MAX_AGE_MS)) continue;
+    const key = `requote:${r.id}:${r.quotedAt}`;
+    if (!done.has(key)) out.push({ key, path: `runs/${r.id}/requote` });
+  }
+  return out;
+}

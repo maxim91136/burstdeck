@@ -33,7 +33,13 @@
       <noscript><p class="explain">Das Pult braucht JavaScript. / The panel needs JavaScript.</p></noscript>
     </div>
     </main>
-    <footer class="foot" id="foot"></footer>
+    <footer class="foot" id="foot">
+      <p class="foot-line" id="foot-line"></p>
+      <!-- Place for the Dreier Labs 360 seal. Once Burstdeck has a public address and is in the audit:
+           copy dl360.js and dl360.svg unchanged from the template and add before </body>
+           <script src="dl360.js" data-domain="ADDRESS" data-ziel="#foot-seal" defer></script> -->
+      <div class="foot-seal" id="foot-seal"></div>
+    </footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 </body>

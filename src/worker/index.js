@@ -35,11 +35,15 @@ const IDLE_MS = 6 * 3600_000;
 
 const stub = (env) => env.DECK.get(env.DECK.idFromName("deck"));
 
-const SECURITY_HEADERS = {
-  "strict-transport-security": "max-age=63072000; includeSubDomains",
-  "x-frame-options": "DENY",
+// The same security headers as web/_headers, for everything the Worker answers itself (/api, /.well-known).
+export const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "x-frame-options": "DENY",
+  "strict-transport-security": "max-age=63072000; includeSubDomains",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+  "cross-origin-opener-policy": "same-origin",
 };
 
 export default {
