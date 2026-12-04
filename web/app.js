@@ -251,12 +251,16 @@ function ticket(r) {
 /** Normal or Spot: both prices side by side, one tap switches. */
 function marketPick(r) {
   if (!r.alt) return "";
-  const here = { market: r.market, maxCents: r.maxCents };
-  const both = [here, r.alt].sort((a) => (a.market === "on-demand" ? -1 : 1));
-  return `<div class="marketpick" role="group" aria-label="${esc(T.marketLabel)}">${both.map((m) => m.market === r.market
-    ? `<span class="mk on"><span class="mk-name">${T.marketName[m.market]}</span><span class="mk-price">${money(m.maxCents)}</span></span>`
-    : `<button class="mk" data-act="market" data-id="${r.id}" data-market="${m.market}"><span class="mk-name">${T.marketName[m.market]}</span><span class="mk-price">${money(m.maxCents)}</span></button>`).join("")}
-    <span class="rf-hint">${T.marketHint[r.market]}</span></div>`;
+  const both = [{ market: r.market, maxCents: r.maxCents }, r.alt].sort((a, b) => (a.market === "on-demand" ? -1 : 1) - (b.market === "on-demand" ? -1 : 1));
+  const seg = (m) => {
+    const on = m.market === r.market;
+    const inner = `<span class="mkt-name">${on ? '<svg class="mkt-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>' : ""}${T.marketName[m.market]}</span>
+      <span class="mkt-price">${money(m.maxCents)}</span>`;
+    return on ? `<span class="mkt-opt on" role="radio" aria-checked="true">${inner}</span>`
+      : `<button class="mkt-opt" role="radio" aria-checked="false" data-act="market" data-id="${r.id}" data-market="${m.market}">${inner}</button>`;
+  };
+  return `<div class="marketpick"><div class="mkt" role="radiogroup" aria-label="${esc(T.marketLabel)}">${both.map(seg).join("")}</div>
+    <p class="rf-hint">${T.marketHint[r.market]}</p></div>`;
 }
 
 /** Where the run will compute, what that saves, and the other allowed regions with their price. */
