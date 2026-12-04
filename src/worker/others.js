@@ -2,7 +2,7 @@
 // shown read only. Listed through the stack's watch role (CreateWatchRole=Yes), which can list servers and
 // do nothing else; prices come from the public price lists. Nothing here can start, stop or change a server.
 
-export const OTHERS_REFRESH_MS = 60_000;
+export const OTHERS_REFRESH_MS = 30_000; // with the page asking every 30 s, a new server shows within about a minute
 const NOT_SET_UP = /AccessDenied|InvalidIdentityToken|NoSuchEntity|not authorized/i;
 
 const clip = (v, max = 80) => (typeof v === "string" && v.length ? v.slice(0, max) : null);
