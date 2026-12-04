@@ -164,9 +164,11 @@ function render() {
       count: s.others.servers ? (s.others.servers.length ? T.servers(s.others.servers.length) : T.labOff) : "", body: othersCard(s.others),
       defaultOpen: Boolean(s.others.servers?.length),
     }) : "",
-    module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board" }),
-    module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past" }),
+    module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past", defaultOpen: wide.matches && past.length > 0 }),
     "</div>",
+    wide.matches && open.get("form") ? `<section class="form-wide" aria-label="${esc(T.newRecipe)}">${recipeForm()}</section>` : "",
+    // The price board is a wide table: it gets the full width under both columns instead of stretching one of them.
+    module("board", { title: T.pricePerCore, count: s.board ? T.readAt(time(s.board.at)) : "", body: board(s), cls: "m-board", defaultOpen: wide.matches }),
     how(false),
   ].join(""));
 }
@@ -338,7 +340,11 @@ function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
     <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${r.market === "spot" ? T.spot : T.onDemand}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
-  return list + recipeForm();
+  // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
+  if (!wide.matches) return list + recipeForm();
+  const isOpenNow = Boolean(open.get("form"));
+  return list + `<button type="button" class="recipe-form-stub well" data-act="toggle-form" aria-expanded="${isOpenNow}">
+    <span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="${isOpenNow ? "M3.5 8h9" : "M8 3.5v9M3.5 8h9"}"/></svg></span>${T.newRecipe}${isOpenNow ? `<span class="rf-stub-note">${T.formBelow}</span>` : ""}</button>`;
 }
 
 // ---------- a recipe in one go: paste a link, check, adjust, save ----------
@@ -390,10 +396,11 @@ function recipeForm() {
         <button type="button" class="key light" data-act="inspect">${T.checkRepo}</button></span>
         <span class="rf-hint">${T.repoHint}</span></label>
       ${checked}
-      <fieldset class="rf-rest" ${d.commit ? "" : "disabled"}>
+      <fieldset class="rf-rest" ${d.commit ? "" : "disabled"}><div class="rf-cols"><div class="rf-col">
         <label class="rf-field"><span class="rf-label">${T.nameLabel}</span><input id="rf-name" maxlength="80" value="${esc(d.name || "")}"></label>
         <label class="rf-field"><span class="rf-label">${T.runLabel}</span><input id="rf-run" spellcheck="false" value="${esc(d.run || "")}" placeholder="python3 main.py"><span class="rf-hint">${T.runHint}</span></label>
         <label class="rf-field"><span class="rf-label">${T.setupLabel}</span><input id="rf-setup" spellcheck="false" value="${esc(d.setup || "")}"><span class="rf-hint">${T.setupHint}</span></label>
+        </div><div class="rf-col">
         <div class="rf-field"><span class="rf-label">${T.sizeLabel}</span>
           ${chips("cores", CORE_CHOICES.map((c) => [c, T.coresN(c)]), d.cores, T.sizeLabel)}
           ${chips("mem", FAMILIES.map(([, m]) => [m, T.mem[m]]), d.mem, T.memLabel)}
@@ -413,7 +420,7 @@ function recipeForm() {
           <label class="rf-field"><span class="rf-label">${T.diskLabel}</span><input id="rf-disk" type="number" min="${LIMITS.minDiskGiB}" max="${LIMITS.maxDiskGiB}" value="${d.diskGiB || 16}"></label>
         </details>
         <button type="button" class="key light rf-save" data-act="save-recipe">${T.saveRecipe}</button>
-      </fieldset>
+      </div></div></fieldset>
     </form>
   </details>`;
 }
@@ -499,9 +506,12 @@ function othersCard(o) {
 
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
-  return `<ul class="rows well">${runs.slice(0, 12).map((r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
+  const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
-      ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`).join("")}</ul>`;
+      ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`;
+  // The newest three are enough at a glance; the rest waits behind one tap.
+  const first = runs.slice(0, 3), rest = runs.slice(3, 30);
+  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}`;
 }
 
 function how(openIt) {
@@ -553,8 +563,27 @@ function setup() {
 }
 
 // ---------- the cover and the red button ----------
+/**
+ * Two columns, one closed outline: in each column the lowest open card grows to the height of the other column,
+ * so opening or folding anything never leaves a hole and never moves a card into the other column.
+ */
+function fillColumns() {
+  for (const col of main.querySelectorAll(".col")) {
+    const cards = [...col.querySelectorAll(":scope > details.module")];
+    cards.forEach((c) => c.classList.remove("fill"));
+    if (!wide.matches) continue;
+    (cards.filter((c) => c.open).at(-1) || cards.at(-1))?.classList.add("fill");
+  }
+}
+
 function wire() {
-  for (const d of main.querySelectorAll("details[data-key]")) d.addEventListener("toggle", () => open.set(d.dataset.key, d.open));
+  for (const d of main.querySelectorAll("details[data-key]")) d.addEventListener("toggle", () => {
+    if (open.get(d.dataset.key) === d.open) return;
+    open.set(d.dataset.key, d.open);
+    if (d.classList.contains("module")) fillColumns();
+    if (d.dataset.key === "form" && wide.matches) { readDraft(); render(); } // the wide form lives outside the columns
+  });
+  fillColumns();
   for (const btn of main.querySelectorAll(".redbutton")) {
     const housing = btn.closest(".housing");
     const label = housing.parentElement.querySelector(".arm-label");
@@ -670,9 +699,16 @@ main.addEventListener("click", async (e) => {
       case "requote": await api(`runs/${id}/requote`, {}); break;
       case "region": await api(`runs/${id}/requote`, { region: b.dataset.region }); break;
       case "market": await api(`runs/${id}/requote`, { market: b.dataset.market }); break;
+      case "toggle-form": {
+        readDraft();
+        open.set("form", !open.get("form")); render();
+        if (open.get("form")) document.querySelector(".form-wide")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        b.disabled = false;
+        return;
+      }
       case "start-form": {
         open.set("recipes", true); open.set("form", true); render();
-        document.querySelector(".m-recipes")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        (document.querySelector(".form-wide") || document.querySelector(".m-recipes"))?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
         b.disabled = false;
         return;
       }

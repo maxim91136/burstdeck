@@ -115,12 +115,13 @@ a { color: var(--text); text-underline-offset: 3px; text-decoration-thickness: 1
 /* ---------- the console ---------- */
 .console { padding: 1rem 0.75rem 0; display: grid; gap: 0.875rem; }
 .col { display: grid; gap: 0.875rem; align-content: start; min-width: 0; }
-@media (min-width: 900px) { .col { gap: 1.25rem; } }
+@media (min-width: 900px) { .col { gap: 1.25rem; display: flex; flex-direction: column; } .col > .module.fill { flex: 1 1 auto; } }
 @media (min-width: 900px) {
   .console { padding: 1.5rem 1.5rem 0; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
   .console > * { grid-column: 1 / -1; }
   .console > .col-work { grid-column: span 7; }
   .console > .col-info { grid-column: span 5; }
+  .console > .col { align-self: stretch; }
 }
 
 .module {
@@ -688,3 +689,21 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 [data-skin="bauhaus"] .acct { border-radius: 0; box-shadow: inset 0 0 0 1.5px #161616; }
 @media (min-width: 900px) { .explain-2 { display: block; } }
 @media (max-width: 599px) { .acct-go { display: none; } .acct::after { content: "↗"; font-weight: 500; color: var(--text-2); } }
+@media (min-width: 900px) {
+  .m-board .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
+  .m-board .fam-group + .fam-group { border-top: 0; }
+  .m-board .fam-group { border-bottom: 1px solid var(--well-line); }
+}
+
+/* ---------- the new-job form across the full width on desktop ---------- */
+.recipe-form-stub { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 52px; margin-top: 0.75rem; padding: 0 1rem; border: 0; font: inherit; font-weight: 600; font-size: 1.0625rem; color: var(--text); text-align: left; cursor: pointer; }
+.recipe-form-stub:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rf-stub-note { margin-left: auto; font-weight: 500; font-size: 0.875rem; color: var(--text-2); }
+.form-wide { grid-column: 1 / -1; scroll-margin-top: 1rem; }
+.form-wide > .recipe-form { margin: 0; }
+@media (min-width: 900px) {
+  .form-wide #recipe-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; align-items: start; }
+  .form-wide .rf-found, .form-wide .rf-rest { grid-column: 1 / -1; }
+  .form-wide .rf-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; align-items: start; }
+}
+.rf-cols, .rf-col { display: grid; gap: 0.875rem; min-width: 0; }
