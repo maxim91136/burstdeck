@@ -41,7 +41,7 @@ export const GUIDE = {
       h: "Regionen: wo es am günstigsten ist",
       p: [
         "Derselbe Server kostet je nach Region unterschiedlich viel. Bei jeder Anfrage vergleicht das Pult alle Regionen, die du bei der Einrichtung erlaubt hast (ab Werk die 17, die jedes AWS-Konto hat), und wählt die günstigste vor, in der dein Kontingent noch reicht. Die günstigsten siehst du mit ihrem genauen Preis und kannst mit einem Tipp wechseln. Bei den übrigen zeigt das Pult, ab welchem Betrag sie liegen: Sie sind nachweislich teurer.",
-        "Vorgewählt ist immer das Günstigste, entschieden wird aber von dir: Im Rezept kannst du statt „automatisch“ ein genaues Modell wählen, und vor dem Start kannst du Region und Markt wechseln. Gründe gibt es genug, etwa Arbeitsspeicher, ARM oder x86 oder der Ort deiner Daten.",
+        "Vorgewählt ist immer das Günstigste, entschieden wird aber von dir: Im Job kannst du statt „automatisch“ ein genaues Modell wählen, und vor dem Start kannst du Region und Markt wechseln. Gründe gibt es genug, etwa Arbeitsspeicher, ARM oder x86 oder der Ort deiner Daten.",
         "Deine Ergebnisse landen immer im Speicher deiner Heimatregion, egal wo gerechnet wurde. Der Weg dorthin kostet je nach Region ein paar Cent pro GB und ist im Höchstpreis nicht enthalten.",
         "Wenn deine Daten die EU nicht verlassen sollen, erlaubst du bei der Einrichtung nur EU-Regionen. Dann kann die Start-Rolle gar nicht woanders starten. Das prüft AWS selbst, nicht nur das Pult.",
       ],
@@ -64,7 +64,7 @@ export const GUIDE = {
     {
       h: "Zeitgrenze und Selbstlöschung",
       p: [
-        "Das Erste, was ein Server tut, ist, sich seine eigene Abschaltung zu stellen: nach der Zeitgrenze des Rezepts, höchstens 72 Stunden. Beim Abschalten wird er gelöscht, samt Festplatte.",
+        "Das Erste, was ein Server tut, ist, sich seine eigene Abschaltung zu stellen: nach der Zeitgrenze des Jobs, höchstens 72 Stunden. Beim Abschalten wird er gelöscht, samt Festplatte.",
         "Zusätzlich schaut das Pult alle 5 Minuten nach: Überzieht ein Server seine Zeit um mehr als 15 Minuten oder meldet er sich 20 Minuten lang nicht, beendet das Pult ihn. Burstdeck-Server, die zu keinem Lauf gehören, werden nach einer Stunde beendet.",
         "Die Ergebnisse sichert der Server alle 5 Minuten, kurz vor der Zeitgrenze und beim Abschalten.",
       ],
@@ -123,7 +123,7 @@ export const GUIDE = {
       h: "Regions: where it is cheapest",
       p: [
         "The same server costs different amounts in different regions. For each request the panel compares every region you allowed during setup (by default the 17 every AWS account has) and preselects the cheapest one where your quota still has room. You see the cheapest ones with their exact price and can switch with one tap. For the rest the panel shows the amount they start from: they are provably dearer.",
-        "The cheapest is always preselected, but you decide: in a recipe you can pick an exact model instead of “automatic”, and before the start you can switch region and market. There are good reasons to, such as memory, ARM or x86, or where your data should be.",
+        "The cheapest is always preselected, but you decide: in a job you can pick an exact model instead of “automatic”, and before the start you can switch region and market. There are good reasons to, such as memory, ARM or x86, or where your data should be.",
         "Your results always go to the bucket in your home region, wherever the job ran. Getting them there costs a few cents per GB depending on the region, and is not part of the maximum price.",
         "If your data must stay in the EU, allow only EU regions during setup. Then the start role cannot start anywhere else. AWS itself enforces that, not just the panel.",
       ],
@@ -146,7 +146,7 @@ export const GUIDE = {
     {
       h: "Time limit and self-deletion",
       p: [
-        "The first thing a server does is schedule its own shutdown: at the recipe's time limit, 72 hours at most. Shutting down deletes it, disk included.",
+        "The first thing a server does is schedule its own shutdown: at the job's time limit, 72 hours at most. Shutting down deletes it, disk included.",
         "On top of that the panel checks every 5 minutes: a server more than 15 minutes over its limit, or silent for 20 minutes, is ended by the panel. Burstdeck servers that belong to no run are ended after an hour.",
         "The server saves its results every 5 minutes, shortly before the time limit and when it shuts down.",
       ],

@@ -251,7 +251,7 @@ function ticket(r) {
 /** Normal or Spot: both prices side by side, one tap switches. */
 function marketPick(r) {
   if (!r.alt) return "";
-  const both = [{ market: r.market, maxCents: r.maxCents }, r.alt].sort((a, b) => (a.market === "on-demand" ? -1 : 1) - (b.market === "on-demand" ? -1 : 1));
+  const both = [{ market: r.market, maxCents: r.maxCents }, r.alt].sort((a, b) => (a.market === "spot" ? -1 : 1) - (b.market === "spot" ? -1 : 1)); // Spot first: the default
   const seg = (m) => {
     const on = m.market === r.market;
     const inner = `<span class="mkt-name">${on ? '<svg class="mkt-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>' : ""}${T.marketName[m.market]}</span>
@@ -323,7 +323,7 @@ const FAMILIES = [["c7a", "normal"], ["m7a", "more"], ["r7a", "lots"]];
 const CORE_CHOICES = [2, 8, 32, 64, 192];
 const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
-let draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
+let draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" }; // Spot is the default: usually far cheaper
 
 // Ready-made recipes from the public examples repository: one tap fills the whole form.
 const EXAMPLES_REPO = "https://github.com/maxim91136/burstdeck-examples";
@@ -687,7 +687,7 @@ main.addEventListener("click", async (e) => {
         readDraft();
         if (!draft.run?.trim()) { toast(T.runMissing, "fault"); b.disabled = false; $("#rf-run")?.focus(); return; }
         await api("recipes", recipeFromDraft());
-        draft = { cores: 8, mem: "normal", spot: false, hours: 1, outputs: "all" };
+        draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" };
         open.set("form", false); open.set("recipes", true);
         toast(T.recipeSaved);
         break;
