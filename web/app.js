@@ -132,6 +132,7 @@ function render() {
 
   document.documentElement.lang = lang;
   $("#explain").innerHTML = T.explain;
+  $("#foot").innerHTML = `<p>${T.byDreierLabs}</p><p class="foot-links"><a href="https://dreierlabs.com/impressum" rel="noopener">${T.legalNotice}</a><a href="https://dreierlabs.com/datenschutz" rel="noopener">${T.privacy}</a></p>`;
   const acctHtml = accounts(s);
   if ($("#accounts").dataset.html !== acctHtml) { $("#accounts").innerHTML = acctHtml; $("#accounts").dataset.html = acctHtml; } // keeps an open info
   $("#accounts").setAttribute("aria-label", T.accountsLabel);
