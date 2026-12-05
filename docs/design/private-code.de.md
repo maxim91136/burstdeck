@@ -1,6 +1,6 @@
 # Entwurf: Privater Code für Burstdeck
 
-Stand 05.12.2026, Fassung 2 nach der ersten Prüfung. Es ist noch nichts gebaut.
+Stand 05.12.2026, Fassung 2 nach der ersten Prüfung. Umgesetzt in Commit f75e675; Bedienung und Grenzen stehen in INSTALL.de.md unter „Privater Code“.
 
 ## Ziel
 

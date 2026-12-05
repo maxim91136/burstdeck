@@ -10,6 +10,36 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck)
 
+## How it works
+
+1. **A job** names your code at an exact commit (a public Git repository, or a private one on GitHub), a server size and a time limit.
+2. **Get the price.** The panel reads current AWS prices in your allowed regions and shows the most the run can cost, Spot and normal side by side.
+3. **Approve.** Lift the cover, hold the red button. Only then does a server start, in your own AWS account.
+4. **It runs and cleans up.** The server saves results to your bucket every few minutes and deletes itself when the job ends or the time limit is reached. A hard limit on the server itself ends it even if the panel is offline.
+5. **Download the results** from the panel.
+
+Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default because it is usually much cheaper; AWS can reclaim a Spot server with two minutes' notice, and Burstdeck then saves the results right away.
+
+## Safety
+
+- **No stored AWS keys.** The panel is its own OpenID Connect issuer; AWS trusts it through a short-lived token it signs itself.
+- **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only write their own results.
+- **Monthly budget with an emergency stop.** At 100 %, AWS itself blocks new starts.
+- **Your panel is yours.** It sits behind Cloudflare Access; only your login gets in.
+
+## Private code
+
+Tick *Private repository on GitHub* and paste a fine-grained token with read access to that one repository. The token stays only in the memory of your browser tab and is never stored. When you approve, the panel uses it once to fetch exactly the approved commit and puts the archive into your results bucket under a name nobody can guess; the server checks its checksum and never sees a token. Archives are deleted after one day. Details and limits: [INSTALL.md → Private code](INSTALL.md#private-code).
+
+Set up before this feature? Update your stack in CloudFormation with the current template; the setup check tells you under *Private code*.
+
+## Limits
+
+- AWS only, no GPUs, no servers that run all the time.
+- Your AWS account needs the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. Credits for new customers stay after upgrading.
+- New AWS accounts start with small vCPU quotas; the panel tells you before a start and links where to ask for more.
+- No secrets for your scripts and no uploaded input files yet.
+
 A project by Dreier Labs. Contact: kontakt@burstdeck.dev
 
 ## License
