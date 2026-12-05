@@ -68,3 +68,9 @@ test("switching market or region on a demo ticket reprices it; a saved job can b
   assert.equal(mine.recipeName, "Mein Job");
   assert.equal(mine.quote.cores, 32);
 });
+
+test("guide texts split into sentences without breaking addresses", async () => {
+  const { sentences } = await import("../web/logic.js");
+  assert.deepEqual(sentences("Für alle. Es hat eine Adresse wie burstdeck.dein-name.workers.dev und ist zu. Mit /api/health am Ende „ok“: true!"),
+    ["Für alle.", "Es hat eine Adresse wie burstdeck.dein-name.workers.dev und ist zu.", "Mit /api/health am Ende „ok“: true!"]);
+});

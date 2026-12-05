@@ -551,10 +551,10 @@ function start(connected) {
     connected ? `<button class="key start-link" data-act="start-form">${T.startAddNow}</button>` : "", ""];
   return module("start", {
     title: T.startTitle, count: T.startCount, cls: "m-start", defaultOpen: !connected,
-    body: `<p class="start-intro">${esc(T.startIntro)}</p>
+    body: `<p class="start-intro">${byLine(T.startIntro)}</p>
       <ol class="start-steps${GUIDE_PICTURES ? "" : " no-pics"}">${T.startSteps.map((st, i) => `<li>
         ${GUIDE_PICTURES ? `<img src="guide/step${i + 1}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">` : ""}
-        <div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+        <div><h3>${esc(st.h)}</h3><p>${byLine(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
       <p class="rp-note">${esc(T.startTry)}</p>`,
   });
 }
@@ -562,16 +562,19 @@ function start(connected) {
 // Pictures for the seven showcase steps: GitHub, Cloudflare, AWS, copy the panel, login values, connect AWS, first job.
 const INSTALL_PICTURES = ["step2", "cloudflare", "step1", "step3", "step4", "step5", "step6"];
 /** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
+/** One sentence per line: easier to read on a phone than one block. */
+const byLine = (text) => L.sentences(text).map((s) => `<span class="sentence">${esc(s)}</span>`).join(" ");
+
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
   const extra = [link(STARTER_SIGNUP, T.installGithub), link("https://dash.cloudflare.com/sign-up", T.installCloudflare), `${link(AWS_SIGNUP, T.startOpenAws)} ${link("https://aws.amazon.com/free/", T.installCredits)}`,
     link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), "", link(EXAMPLES_REPO, T.startOpenTemplate)];
   return module("install", {
     title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
-    body: `<p class="start-intro">${esc(T.installIntro)}</p>
+    body: `<p class="start-intro">${byLine(T.installIntro)}</p>
       <ol class="start-steps">${T.installSteps.map((st, i) => `<li>
         <img src="guide/${INSTALL_PICTURES[i]}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">
-        <div><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+        <div><h3>${esc(st.h)}</h3><p>${byLine(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
       <p>${link(L.installUrl(lang), T.installFull)}</p>`,
   });
 }

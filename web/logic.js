@@ -107,3 +107,8 @@ export const INSTALL_URL = "https://github.com/maxim91136/burstdeck/blob/main/IN
 /** The install guide in the reader's language: German for German, English for everyone else. */
 export const installUrl = (lang) => (lang === "de" ? INSTALL_URL.replace("INSTALL.md", "INSTALL.de.md") : INSTALL_URL);
 export const DEPLOY_URL = "https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck";
+
+/** Plain text split into sentences, so each can stand on its own line. Keeps "burstdeck.dev" and "/api/health" whole. */
+export function sentences(text) {
+  return String(text).split(/(?<=[.!?])\s+(?=\S)/).map((x) => x.trim()).filter(Boolean);
+}
