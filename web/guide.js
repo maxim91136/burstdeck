@@ -72,7 +72,7 @@ export const GUIDE = {
     {
       h: "Zwei Märkte: normal oder Spot",
       p: [
-        "AWS verkauft Rechenzeit auf zwei Märkten. Normal heißt: fester Listenpreis, der Server läuft sicher bis zum Ende. Spot heißt: übrige Kapazität zum Tagespreis, oft deutlich günstiger. Bei jeder Anfrage zeigt das Pult beide Preise nebeneinander, und du wechselst mit einem Tipp.",
+        "AWS verkauft Rechenzeit auf zwei Märkten. Normal heißt: fester Listenpreis, der Server läuft sicher bis zum Ende. Spot heißt: AWS verkauft gerade ungenutzte Rechenkapazität zum Tagespreis, oft deutlich günstiger. Bei jeder Anfrage zeigt das Pult beide Preise nebeneinander, und du wechselst mit einem Tipp.",
         "Spot-Server sind übrige Kapazität bei AWS und oft deutlich günstiger. Dafür kann AWS sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse. Der Lauf endet als „unterbrochen“.",
         "Der Spot-Preis, den du freigibst, ist auch die Obergrenze bei AWS. Steigt der Marktpreis darüber, startet der Server gar nicht erst oder wird beendet. Mehr als freigegeben zahlst du nicht.",
       ],
@@ -154,7 +154,7 @@ export const GUIDE = {
     {
       h: "Two markets: normal or Spot",
       p: [
-        "AWS sells computing time on two markets. Normal means a fixed list price, and the server runs to the end for sure. Spot means spare capacity at the day's price, often much cheaper. For every request the panel shows both prices side by side, and you switch with one tap.",
+        "AWS sells computing time on two markets. Normal means a fixed list price, and the server runs to the end for sure. Spot means AWS sells computing capacity that is unused right now at the day's price, often much cheaper. For every request the panel shows both prices side by side, and you switch with one tap.",
         "Spot servers are spare capacity at AWS and often much cheaper. In return AWS can take them back with two minutes' notice. Burstdeck then saves the results right away, and the run ends as interrupted.",
         "The Spot price you approve is also the cap at AWS. If the market price goes above it, the server does not start or is ended. You never pay more than you approved.",
       ],

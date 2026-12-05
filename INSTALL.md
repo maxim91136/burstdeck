@@ -10,7 +10,7 @@ Burstdeck is not a hosted service. You run your own copy: the panel on your own 
 
 - A **GitHub** account (free). Your own scripts live there.
 - A **Cloudflare** account (the free plan is enough). Your panel runs there, behind a login only you can pass. When you first open Zero Trust (step 2), Cloudflare asks for a payment method even for the free plan; nothing is charged.
-- An **AWS** account with a payment method. The servers run there and AWS bills you directly. Burstdeck never touches your money, and it stores no AWS access keys.
+- An **AWS** account on the **Paid plan**, with a payment method. The servers run there and AWS bills you directly. New customers get [up to $200 in credits](https://aws.amazon.com/free/) ($100 at sign-up, up to $100 more for first steps, valid 12 months). Choose the Paid plan at sign-up, or upgrade before step 4: on the Free plan AWS blocks Spot and the OpenID Connect provider Burstdeck needs, so the stack would fail. The credits stay and are applied to your bill. Burstdeck never touches your money, and it stores no AWS access keys.
 
 You need no command line. Everything below happens in the three websites.
 
@@ -68,7 +68,7 @@ For your own code, start from [burstdeck-examples](https://github.com/maxim91136
 
 - **Only public code.** Burstdeck fetches your script from a public Git repository at a fixed version. No private repositories, no secrets, no uploaded input files yet.
 - **New AWS accounts have small quotas.** Often only a few cores at first. The panel tells you before a start and links the page where you ask AWS for more, which can take hours.
-- **Spot can be taken back.** Spot servers are often much cheaper, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
+- **Spot can be taken back.** Spot servers use AWS's unused capacity and are often much cheaper for it, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
 - **No GPUs, no servers that run all the time, AWS only.**
 - **Cloudflare plan:** the panel is built for the free plan. If you are on Workers Paid, you can cap the CPU time per call in the worker's settings (2000 ms is plenty) as a guard against a runaway loop.
 - **Updates:** Cloudflare rebuilds your panel whenever your copy on GitHub changes. To get a new Burstdeck version, sync your copy with this repository on GitHub.

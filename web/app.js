@@ -547,7 +547,7 @@ const INSTALL_PICTURES = ["step2", "cloudflare", "step1", "step3", "step4", "ste
 /** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
-  const extra = [link(STARTER_SIGNUP, T.installGithub), link("https://dash.cloudflare.com/sign-up", T.installCloudflare), link(AWS_SIGNUP, T.startOpenAws),
+  const extra = [link(STARTER_SIGNUP, T.installGithub), link("https://dash.cloudflare.com/sign-up", T.installCloudflare), `${link(AWS_SIGNUP, T.startOpenAws)} ${link("https://aws.amazon.com/free/", T.installCredits)}`,
     link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), "", link(EXAMPLES_REPO, T.startOpenTemplate)];
   return module("install", {
     title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,

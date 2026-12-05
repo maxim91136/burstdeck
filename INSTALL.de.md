@@ -10,7 +10,7 @@ Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene 
 
 - Ein **GitHub**-Konto (kostenlos). Dort liegen deine eigenen Skripte.
 - Ein **Cloudflare**-Konto (der kostenlose Tarif reicht). Dort läuft dein Pult, hinter einem Login, durch den nur du kommst. Beim ersten Öffnen von Zero Trust (Schritt 2) verlangt Cloudflare auch für den Gratis-Tarif ein Zahlungsmittel; berechnet wird nichts.
-- Ein **AWS**-Konto mit Zahlungsmittel. Dort laufen die Server, und AWS rechnet direkt mit dir ab. Burstdeck sieht dein Geld nie und speichert keine AWS-Zugangsschlüssel.
+- Ein **AWS**-Konto im **Paid plan**, mit Zahlungsmittel. Dort laufen die Server, und AWS rechnet direkt mit dir ab. Neue Kunden bekommen [bis zu 200 $ Startguthaben](https://aws.amazon.com/de/free/) (100 $ bei der Anmeldung, bis zu 100 $ mehr für erste Schritte, 12 Monate gültig). Wähl bei der Anmeldung den Paid plan oder wechsle vor Schritt 4 dorthin: Im Free plan sperrt AWS Spot und den OpenID-Connect-Anbieter, den Burstdeck braucht, der Stack würde scheitern. Das Guthaben bleibt erhalten und wird mit deiner Rechnung verrechnet. Burstdeck sieht dein Geld nie und speichert keine AWS-Zugangsschlüssel.
 
 Eine Kommandozeile brauchst du nicht. Alles Folgende passiert auf den drei Webseiten.
 
@@ -68,7 +68,7 @@ Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim9
 
 - **Nur öffentlicher Code.** Burstdeck holt dein Skript aus einem öffentlichen Git-Repository, in einer festen Version. Noch keine privaten Repositorys, keine Geheimnisse, keine hochgeladenen Eingabedateien.
 - **Neue AWS-Konten haben kleine Kontingente.** Oft am Anfang nur wenige Kerne. Das Pult sagt dir das vor einem Start und verlinkt die Seite, auf der du AWS um mehr bittest. Das kann Stunden dauern.
-- **Spot kann zurückgeholt werden.** Spot-Server sind oft viel billiger, aber AWS kann sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse.
+- **Spot kann zurückgeholt werden.** Spot-Server nutzen ungenutzte Rechenkapazität von AWS und sind deshalb oft viel billiger, aber AWS kann sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse.
 - **Keine GPUs, keine Dauerserver, nur AWS.**
 - **Cloudflare-Tarif:** Das Pult ist für den kostenlosen Tarif gebaut. Hast du Workers Paid, kannst du in den Einstellungen des Workers die CPU-Zeit pro Aufruf begrenzen (2000 ms reichen gut), als Schutz gegen eine Endlosschleife.
 - **Updates:** Cloudflare baut dein Pult neu, sobald sich deine Kopie auf GitHub ändert. Für eine neue Burstdeck-Version synchronisierst du deine Kopie auf GitHub mit diesem Repository.
