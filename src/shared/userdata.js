@@ -15,14 +15,18 @@ const b64 = (s) => {
   return btoa(bin);
 };
 
-export function renderUserData({ recipe, runId, bucket, region, template = BOOT }) {
+export const CODE_KEY = /^code\/[a-z0-9]{8,40}-[0-9a-f]{32}\.tar\.gz$/;
+
+export function renderUserData({ recipe, runId, bucket, region, code, template = BOOT }) {
   const problems = checkRecipe(recipe);
   if (problems.length) throw new Error(`invalid recipe: ${problems.join(" ")}`);
   if (!RUN_ID.test(runId)) throw new Error("invalid run id");
   if (!BUCKET.test(bucket)) throw new Error("invalid bucket");
   if (!REGION.test(region)) throw new Error("invalid region");
   const r = normalizeRecipe(recipe);
-  const spec = { runId, bucket, region, repo: r.repo, commit: r.commit, workdir: r.workdir, setup: r.setup, run: r.run, outputs: r.outputs, progressFile: r.progressFile };
+  if (r.private && !(code && CODE_KEY.test(code.key) && /^[0-9a-f]{64}$/.test(code.sha256))) throw new Error("private code: archive key and checksum missing");
+  const spec = { runId, bucket, region, repo: r.repo, commit: r.commit, workdir: r.workdir, setup: r.setup, run: r.run, outputs: r.outputs, progressFile: r.progressFile,
+    ...(r.private && { codeKey: code.key, codeSha256: code.sha256 }) };
   const minutes = r.hours * 60;
   const lines = template.split("\n");
   if (!lines[1].startsWith("shutdown -h +__MINUTES__ ")) throw new Error("boot.sh: the hard limit must be the first command");

@@ -3,7 +3,7 @@
 // Nothing here is guessed silently: every suggestion is shown to the person, who can change it.
 import { validRepo } from "../shared/recipe.js";
 
-const PROBES = ["run.sh", "main.py", "run.py", "app.py", "requirements.txt", "pyproject.toml", "package.json", "Makefile"];
+export const PROBES = ["run.sh", "main.py", "run.py", "app.py", "requirements.txt", "pyproject.toml", "package.json", "Makefile"];
 
 export class RepoError extends Error {}
 

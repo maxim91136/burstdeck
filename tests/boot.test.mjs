@@ -21,7 +21,12 @@ const STUBS = {
   runuser: 'echo "runuser $1 $2" >> "$CALLS"; while [ "$1" != "--" ]; do shift; done; shift; exec "$@"',
   aws: `echo "aws $*" >> "$CALLS"
 [ "$1" = "--version" ] && exit 0
-if [ "$1 $2" = "s3 cp" ]; then key="\${4#s3://}"; mkdir -p "$S3/$(dirname "$key")"; cp "$3" "$S3/$key"; fi`,
+if [ "$1 $2" = "s3 cp" ]; then
+  case "$3" in
+    s3://*) src="\${3#s3://}"; [ -f "$S3/$src" ] || exit 1; cp "$S3/$src" "$4" ;;
+    *) key="\${4#s3://}"; mkdir -p "$S3/$(dirname "$key")"; cp "$3" "$S3/$key" ;;
+  esac
+fi`,
   curl: `for a in "$@"; do last="$a"; done
 case "$last" in
   */api/token) printf tok ;;
@@ -29,7 +34,7 @@ case "$last" in
 esac`,
 };
 
-function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000 }) {
+function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privateCode = null }) {
   const dir = mkdtempSync(join(tmpdir(), "bd-boot-"));
   const bin = join(dir, "bin"); mkdirSync(bin);
   for (const [name, body] of Object.entries(STUBS)) {
@@ -48,7 +53,18 @@ function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000 }) {
   const recipe = { ...RECIPE_EXAMPLE, repo: "https://example.test/demo/repo", commit, setup: "", run: "true", outputs: ["results/**"], ...patch };
   const runnerHome = join(dir, "runner"); mkdirSync(runnerHome);
   const script = join(dir, "boot.sh");
-  writeFileSync(script, renderUserData({ recipe, runId: "run0001abc", bucket: "bd-results", region: "eu-north-1" }));
+  let code;
+  if (privateCode) {
+    // Like GitHub's archive: everything inside one folder owner-repo-sha/, no .git.
+    const key = `code/run0001abc-${"c".repeat(32)}.tar.gz`;
+    const s3dir = join(dir, "s3/bd-results/code"); mkdirSync(s3dir, { recursive: true });
+    const archive = join(dir, "s3/bd-results", key);
+    execFileSync("tar", ["-czf", archive, "--exclude=.git", "--transform", "s,^src,you-secret-sim-abc1234,", "-C", dir, "src"]);
+    const sha = execFileSync("sha256sum", [archive]).toString().split(" ")[0];
+    code = { key, sha256: privateCode.sha256 || sha };
+    Object.assign(recipe, { repo: "https://github.com/you/secret-sim", private: true });
+  }
+  writeFileSync(script, renderUserData({ recipe, runId: "run0001abc", bucket: "bd-results", region: "eu-north-1", code }));
   const r = spawnSync("bash", [script], {
     timeout,
     env: {
@@ -161,4 +177,29 @@ test('outputs "**" saves exactly what the job created or changed, nothing from t
   });
   assert.equal(s.status.phase, "done", s.log);
   assert.deepEqual(tarList(s.results), ["keep.txt", "out/result.txt"]);
+});
+
+test("private code: fetched from the bucket by name, checked, unpacked without the GitHub folder, no Git, version in BURSTDECK_COMMIT", () => {
+  const s = sandbox({
+    files: { "job.sh": "mkdir -p results\necho \"$BURSTDECK_COMMIT\" > results/version.txt\ncat data/in.txt > results/copy.txt\n", "data/in.txt": "secret 7\n" },
+    recipe: { run: "bash job.sh" },
+    privateCode: {},
+  });
+  assert.equal(s.r.status, 0, s.log);
+  assert.equal(s.status.phase, "done", s.log);
+  assert.equal(s.status.commit, s.commit, "the approved commit is reported");
+  assert.ok(s.calls.some((c) => c.startsWith(`aws s3 cp s3://bd-results/code/run0001abc-${"c".repeat(32)}.tar.gz code.tar.gz`)));
+  assert.ok(!s.calls.some((c) => c.startsWith("git ")), "no Git for private code");
+  const out = join(s.dir, "x"); mkdirSync(out);
+  execFileSync("tar", ["-xzf", s.results, "-C", out]);
+  assert.equal(readFileSync(join(out, "results/version.txt"), "utf8").trim(), s.commit);
+  assert.equal(readFileSync(join(out, "results/copy.txt"), "utf8"), "secret 7\n");
+});
+
+test("private code: a wrong checksum stops before anything runs", () => {
+  const s = sandbox({ files: { "job.sh": "touch ran\n" }, recipe: { run: "bash job.sh" }, privateCode: { sha256: "0".repeat(64) } });
+  assert.equal(s.status.phase, "failed", s.log);
+  assert.match(s.status.detail, /does not match its checksum/);
+  assert.ok(s.calls.some((c) => c.startsWith("shutdown -h now")));
+  assert.equal(existsSync(join(s.dir, "home/repo/ran")), false, "the job never ran");
 });

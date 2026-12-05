@@ -48,6 +48,7 @@ export class Demo {
       sample: true, id: this.ticketId(recipe.id), recipeId: recipe.id, recipeName: recipe.name, type: recipe.type, market, hours, diskGiB,
       repo: recipe.repo || "https://github.com/maxim91136/burstdeck-examples", commit: recipe.commit || "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
       state: "requested", requestedAt: now.toISOString(), quotedAt: now.toISOString(), maxCents: chosen.maxCents, terms: "demo",
+      ...(recipe.private ? { recipe: { private: true } } : {}), // like the panel: a private job asks for the token
       alt: { market: other, maxCents: Math.ceil(alt.maxMicro / 10_000) }, region: chosen.region, pinnedRegion: region,
       options: options.map(({ region: r, maxCents }) => ({ region: r, maxCents })), unpriced: [], regionCount: options.length, dearer: [],
       capacity: { quota: 192 },

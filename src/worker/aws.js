@@ -294,3 +294,75 @@ export async function createClosedGroup(ctx, creds, region, { vpcId, name }) {
   });
   return text(doc, "groupId");
 }
+
+// ---- S3: putting the archive of private code into the bucket --------------------------------------------
+// Signed with UNSIGNED-PAYLOAD (allowed over HTTPS), so the panel never hashes a part just for the signature.
+const objectUrl = (bucket, region, key, query = "") => `https://${bucket}.s3.${region}.amazonaws.com/${key.split("/").map(encodeURIComponent).join("/")}${query}`;
+
+async function s3Send(ctx, creds, region, method, url, body) {
+  const extra = body ? { "content-length": String(body.length) } : {};
+  const { headers } = await sign({ method, url, headers: extra, region, service: "s3", credentials: creds, now: ctx.now(), unsignedPayload: true });
+  const r = await ctx.fetch(url, { method, headers, body });
+  if (!r.ok) throw await xmlError("s3", r);
+  return r;
+}
+
+export const PART_BYTES = 16 * 1024 * 1024; // S3 wants at least 5 MB per part; 16 MB keeps a 100 MB archive at 7 parts
+
+/**
+ * Streams an archive into the bucket and returns { bytes, sha256 }. Up to one part (16 MB) it is a single
+ * PUT, which is almost every source tree; above that a multipart upload, which is aborted on any failure.
+ * Only one part is held in memory at a time. `hash` is fed every byte (see sha256.js).
+ */
+export async function uploadArchive(ctx, creds, region, bucket, key, stream, { maxBytes, hash, partBytes = PART_BYTES }) {
+  const reader = stream.getReader();
+  let buf = new Uint8Array(partBytes), fill = 0, total = 0, done = false;
+  const nextPart = async () => {
+    // Fill one part, or less if the stream ends first.
+    while (!done && fill < partBytes) {
+      const { value, done: end } = await reader.read();
+      if (end) { done = true; break; }
+      total += value.length;
+      if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new AwsError("s3", "TooLarge", `over ${maxBytes} bytes`, 413); }
+      hash.update(value);
+      let at = 0;
+      while (at < value.length) {
+        const n = Math.min(partBytes - fill, value.length - at);
+        buf.set(value.subarray(at, at + n), fill); fill += n; at += n;
+        if (fill === partBytes && at < value.length) { buf.pending = value.subarray(at); break; }
+      }
+      if (buf.pending) break;
+    }
+    const part = buf.slice(0, fill);
+    const rest = buf.pending; buf.pending = undefined;
+    fill = 0;
+    if (rest) { buf.set(rest, 0); fill = rest.length; }
+    return part;
+  };
+
+  const first = await nextPart();
+  if (done && fill === 0) {
+    await s3Send(ctx, creds, region, "PUT", objectUrl(bucket, region, key), first);
+    return { bytes: total, sha256: hash.hex() };
+  }
+  const start = await s3Send(ctx, creds, region, "POST", objectUrl(bucket, region, key, "?uploads"));
+  const uploadId = text(parseXml(await start.text()), "UploadId");
+  if (!uploadId) throw new AwsError("s3", "NoUploadId", "S3 did not start the upload", 500);
+  const etags = [];
+  try {
+    let part = first;
+    for (let n = 1; ; n++) {
+      const r = await s3Send(ctx, creds, region, "PUT", objectUrl(bucket, region, key, `?partNumber=${n}&uploadId=${encodeURIComponent(uploadId)}`), part);
+      etags.push(r.headers.get("etag"));
+      if (done && fill === 0) break;
+      part = await nextPart();
+      if (part.length === 0) break;
+    }
+    const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e}</ETag></Part>`).join("")}</CompleteMultipartUpload>`;
+    await s3Send(ctx, creds, region, "POST", objectUrl(bucket, region, key, `?uploadId=${encodeURIComponent(uploadId)}`), new TextEncoder().encode(xml));
+  } catch (e) {
+    await s3Send(ctx, creds, region, "DELETE", objectUrl(bucket, region, key, `?uploadId=${encodeURIComponent(uploadId)}`)).catch(() => {});
+    throw e;
+  }
+  return { bytes: total, sha256: hash.hex() };
+}

@@ -17,6 +17,8 @@ import * as prices from "./prices.js";
 import { createKey, mintToken, discovery, jwks } from "./oidc.js";
 import { presignGet } from "./sigv4.js";
 import { inspectRepo, RepoError } from "./repo.js";
+import { inspectPrivate, fetchArchive, validToken, MAX_ARCHIVE_BYTES } from "./github.js";
+import { Sha256 } from "./sha256.js";
 import { OtherServers } from "./others.js";
 
 export class DeckError extends Error {
@@ -411,7 +413,8 @@ export class Deck {
   }
 
   // ---- approve and launch ------------------------------------------------------------------------------------
-  async approve(runId, terms) {
+  /** githubToken: only for a job from a private repository. Used once to fetch the code, never stored. */
+  async approve(runId, terms, githubToken) {
     const s = await this.load();
     const run = s.runs[runId];
     if (!run) throw new DeckError(404, "No such run.");
@@ -419,6 +422,7 @@ export class Deck {
     if (terms !== run.terms || terms !== approvalTerms(run)) throw new DeckError(409, "What you approved is not what is waiting. Reload and look again.");
     const now = this.ctx.now();
     if (now.getTime() - Date.parse(run.quotedAt) > QUOTE_VALID_MS) throw new DeckError(409, "The price is older than 10 minutes. Get a new quote first.", { requote: true });
+    if (run.recipe?.private && !validToken(githubToken)) throw new DeckError(400, "This job comes from a private repository: a GitHub token is needed to fetch its code.", { needsToken: true });
 
     // From here on the run is taken: a second tap finds "launching" and stops above.
     run.state = "launching";
@@ -430,9 +434,24 @@ export class Deck {
       const region = run.region;
       run.securityGroup = await this.closedGroup(s, region);
       const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type, region });
+      if (run.recipe?.private) {
+        // Private code: the archive of exactly the approved commit goes into the bucket under a name nobody can
+        // guess; the server gets only that name and the checksum. The token ends its life in this block.
+        const stream = await fetchArchive(this.ctx.fetch, run.recipe.repo, run.recipe.commit, githubToken);
+        const key = `code/${run.id}-${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("")}.tar.gz`;
+        try {
+          const { bytes, sha256 } = await aws.uploadArchive(this.ctx, creds, s.config.region, s.config.bucket, key, stream, { maxBytes: MAX_ARCHIVE_BYTES, hash: new Sha256() });
+          run.code = { key, sha256, bytes };
+        } catch (e) {
+          if (e?.code === "TooLarge") throw new RepoError(`The code is larger than ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB. Large data belongs in input files, not in the repository.`);
+          if (e?.code === "AccessDenied") throw new RepoError("Your Burstdeck stack is older than private code: update it in CloudFormation with the current template (setup check, section 'Update').");
+          throw e;
+        }
+        event(run, this.ctx.now().toISOString(), "code", `Private code at ${run.recipe.commit.slice(0, 7)} (${(run.code.bytes / 1024 / 1024).toFixed(1)} MB) placed in your bucket for this run.`);
+      }
       const image = await aws.ubuntuImage(this.ctx, creds, region, getType(run.type).arch);
       // Results always go to the bucket in the stack's home region, wherever the server runs.
-      const userData = renderUserData({ recipe: run.recipe, runId: run.id, bucket: s.config.bucket, region: s.config.region });
+      const userData = renderUserData({ recipe: run.recipe, runId: run.id, bucket: s.config.bucket, region: s.config.region, code: run.code });
       const params = (dryRun) => aws.runInstancesParams({ run, imageId: image, userData, profile: s.config.profile, securityGroup: run.securityGroup, dryRun });
       // Pitfall 11: ask AWS first whether the start would work, so a missing right shows up now and not later.
       try {
@@ -552,8 +571,8 @@ export class Deck {
 
   // ---- recipes from a repository, results to the person --------------------------------------------------------
   /** Reads a public repository: current commit and suggestions for install and run. Changes nothing. */
-  async inspect(repo) {
-    try { return await inspectRepo(this.ctx.fetch, String(repo || "").trim()); }
+  async inspect(repo, { private: priv = false, token } = {}) {
+    try { return priv ? await inspectPrivate(this.ctx.fetch, String(repo || "").trim(), token) : await inspectRepo(this.ctx.fetch, String(repo || "").trim()); }
     catch (e) { if (e instanceof RepoError) throw new DeckError(400, e.message); throw e; }
   }
 
@@ -652,6 +671,13 @@ export class Deck {
       return stop ? `${g.limitUsd} USD per month; at 100 % AWS blocks new starts automatically.` : `Missing: the budget exists (${g.limitUsd} USD) but has no automatic stop for ${startRole}.`;
     });
     await step(add, "spot-role", async () => (await aws.roleExists(this.ctx, c, "AWSServiceRoleForEC2Spot")) || "Missing. Only needed for Spot: update the stack with 'Create the Spot service role' = Yes.");
+    await step(add, "private-code", async () => {
+      // Stacks from before private code lack the right to put a run's code archive into the bucket.
+      const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["s3:PutObject"],
+        resourceArns: [`arn:aws:s3:::${s.config.bucket}/code/check0000-${"0".repeat(32)}.tar.gz`],
+        contextEntries: [{ key: "aws:PrincipalTag/run", value: "check0000" }] });
+      return res[0]?.decision === "allowed" || "Missing. Only needed for private repositories: update the stack in CloudFormation with the current template.";
+    });
     await step(add, "start-role-is-narrow", async () => {
       const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["ec2:TerminateInstances", "iam:CreateUser", "ec2:AuthorizeSecurityGroupIngress", "s3:GetObject"] });
       const wide = res.filter((x) => x.decision === "allowed").map((x) => x.action);

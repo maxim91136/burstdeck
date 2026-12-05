@@ -256,7 +256,8 @@ function strip(s) {
 function ticket(r) {
   const q = r.quote;
   const stale = Date.parse(state.now) - Date.parse(r.quotedAt) > 10 * 60_000;
-  const locked = stale || r.syncing; // no approval while the panel has not confirmed what is shown
+  const needsToken = r.recipe?.private && !githubToken;
+  const locked = stale || r.syncing || needsToken; // no approval while the panel has not confirmed what is shown
   return `
   <div class="ticket" data-id="${r.id}">
     <div class="ticket-head"><h3 class="ticket-name">${esc(r.recipeName)}${sampleTag(r)}</h3></div>
@@ -272,9 +273,10 @@ function ticket(r) {
           <button class="cover" data-act="arm" aria-label="${T.liftCover}" ${locked ? "disabled" : ""}><span class="hinge"></span><span class="cover-tab">${T.liftCover}</span></button>
           <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" tabindex="-1" aria-hidden="true" ${locked ? "disabled" : ""}><span class="dome"></span></button></span>
         </div>
-        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : T.liftToApprove}</p>
+        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : needsToken ? T.tokenFirst : T.liftToApprove}</p>
       </div>
     </div>
+    ${r.recipe?.private ? `<div class="ticket-token">${needsToken ? `<p>${T.privateTicket}</p>` : ""}${tokenBox(r.id)}</div>` : ""}
     ${regionPick(r)}
     ${marketPick(r)}
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
@@ -370,6 +372,17 @@ const CORE_CHOICES = [2, 8, 32, 64, 192];
 const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 let draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" }; // Spot is the default: usually far cheaper
+// GitHub token for private repositories: only in this variable, so only in this tab's memory. Never in storage,
+// never in the page's HTML. Reloading or closing the tab forgets it; the panel uses it once per approval.
+let githubToken = "";
+
+/** The token box: a password field, or the note that this tab holds one with a button to forget it. */
+function tokenBox(where) {
+  if (githubToken) return `<span class="token-held"><span class="lamp" data-on="green"></span>${T.tokenHeld} <button type="button" class="key" data-act="forget-token">${T.tokenForget}</button></span>`;
+  return `<span class="rf-row"><input class="token-in" id="token-${where}" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="${esc(T.tokenLabel)}">
+    <button type="button" class="key light" data-act="use-token">${T.tokenUse}</button></span>
+    <span class="rf-hint">${showcase || preview ? T.tokenDemo : T.tokenHint}</span>`;
+}
 
 // Ready-made recipes from the public examples repository: one tap fills the whole form.
 const EXAMPLES_REPO = "https://github.com/maxim91136/burstdeck-examples";
@@ -408,6 +421,8 @@ function recipeForm() {
         <span class="rf-row"><input id="rf-repo" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/…" value="${esc(d.repo || "")}">
         <button type="button" class="key light" data-act="inspect">${T.checkRepo}</button></span>
         <span class="rf-hint">${T.repoHint}</span></label>
+      <div class="rf-field rf-private"><label class="rf-check"><input id="rf-private" type="checkbox" data-act="private" ${d.private ? "checked" : ""}> ${T.privateLabel}</label>
+        ${d.private ? `<span class="rf-label">${T.tokenLabel}</span>${tokenBox("form")}` : ""}</div>
       ${checked}
       <fieldset class="rf-rest" ${d.commit ? "" : "disabled"}><div class="rf-cols"><div class="rf-col">
         <label class="rf-field"><span class="rf-label">${T.nameLabel}</span><input id="rf-name" maxlength="80" value="${esc(d.name || "")}"></label>
@@ -439,12 +454,14 @@ function recipeForm() {
 
 /** Keeps what the person typed across re-renders. */
 function readDraft() {
+  for (const i of main.querySelectorAll("input.token-in")) if (i.value.trim()) { githubToken = i.value.trim(); i.value = ""; }
   const v = (id) => $(id)?.value;
   if (!$("#recipe-form")) return;
   Object.assign(draft, {
     repo: v("#rf-repo")?.trim(), name: v("#rf-name"), run: v("#rf-run"), setup: v("#rf-setup"),
     workdir: v("#rf-workdir"), progressFile: v("#rf-progress"), diskGiB: Number(v("#rf-disk")) || draft.diskGiB,
     patterns: v("#rf-outputs") ?? draft.patterns,
+    private: $("#rf-private") ? $("#rf-private").checked : draft.private,
     type: $("#rf-type") ? v("#rf-type") || "" : draft.type,
   });
 }
@@ -681,9 +698,12 @@ function arm(cover) {
 async function approve(id) {
   const run = state.runs.find((r) => r.id === id);
   try {
-    const r = await api(`runs/${id}/approve`, { terms: run.terms });
+    const r = await api(`runs/${id}/approve`, { terms: run.terms, ...(run.recipe?.private ? { githubToken } : {}) });
     if (r.state === "launch_failed") toast(r.error, "fault"); else toast(preview ? T.demoApproved : T.approved);
-  } catch (e) { toast(e.message, "fault"); }
+  } catch (e) {
+    if (e.data?.needsToken) githubToken = "";
+    toast(e.data?.needsToken ? T.tokenNeeded : e.message, "fault");
+  }
   for (const h of main.querySelectorAll(".housing[data-armed]")) delete h.dataset.armed;
   await refresh();
 }
@@ -693,6 +713,13 @@ main.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   if (b.dataset.act === "arm") { e.preventDefault(); arm(b); return; }
+  if (b.dataset.act === "private") { readDraft(); render(); $("#rf-private")?.focus({ preventScroll: true }); return; }
+  if (b.dataset.act === "use-token") {
+    const field = b.parentElement.querySelector("input.token-in");
+    if (!field.value.trim()) { toast(T.tokenEmpty, "fault"); field.focus(); return; }
+    readDraft(); render(); toast(T.tokenTaken); return;
+  }
+  if (b.dataset.act === "forget-token") { githubToken = ""; render(); toast(T.tokenForgotten); main.querySelector("input.token-in")?.focus({ preventScroll: true }); return; }
   if (b.dataset.act === "lang") { lang = b.dataset.lang; T = texts(lang); saveLang(lang); render(); return; }
   if (b.dataset.act === "skin") {
     skin = b.dataset.skin; document.documentElement.dataset.skin = skin;
@@ -767,7 +794,8 @@ main.addEventListener("click", async (e) => {
       }
       case "inspect": {
         readDraft();
-        const r = await api("inspect", { repo: draft.repo });
+        if (draft.private && !githubToken) { toast(T.tokenNeeded, "fault"); b.disabled = false; main.querySelector("input.token-in")?.focus(); return; }
+        const r = await api("inspect", { repo: draft.repo, ...(draft.private ? { private: true, githubToken } : {}) });
         Object.assign(draft, { repo: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
         open.set("form", true); render();
         toast(r.run ? T.repoReady : T.repoReadyNoRun);
@@ -808,7 +836,7 @@ main.addEventListener("click", async (e) => {
 async function refresh() {
   // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
-  if (document.activeElement?.closest?.("#recipe-form")) return;
+  if (document.activeElement?.closest?.("#recipe-form") || document.activeElement?.classList?.contains("token-in")) return;
   readDraft();
   try {
     state = await api("state");
@@ -930,6 +958,10 @@ if (preview) $("#preview-note").hidden = false;
 wide.addEventListener("change", () => { open.clear(); if (state) render(); });
 // A choice in the recipe form that changes what the form says (model, Spot) redraws it at once.
 main.addEventListener("change", (e) => { if (e.target.id === "rf-type") { readDraft(); render(); } });
+// Enter in a token field takes the token, like the button next to it.
+main.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.classList?.contains("token-in")) { e.preventDefault(); e.target.parentElement.querySelector("[data-act=use-token]")?.click(); }
+});
 
 // "Report a problem" gets its prepared message just before it opens, so time and window size are current.
 for (const ev of ["pointerdown", "focusin", "click"]) $("#foot-line").addEventListener(ev, (e) => { const a = e.target.closest?.("a.report"); if (a) a.href = reportLink(); });

@@ -1,7 +1,8 @@
 // Recipes: what to run, where from, on which server, for how long at most.
 //
-// A recipe never contains secrets. The code comes from a public Git repository at a fixed commit, so the
-// person approves exactly the code that will run. The commands run as an unprivileged user on the server.
+// A recipe never contains secrets. The code comes from a Git repository at a fixed commit, so the person
+// approves exactly the code that will run. A private GitHub repository is read with a token the person gives
+// at the moment it is needed; the token is never part of a recipe. The commands run as an unprivileged user.
 import { getType, LIMITS, MARKETS } from "./catalog.js";
 
 export const RECIPE_EXAMPLE = Object.freeze({
@@ -18,7 +19,14 @@ export const RECIPE_EXAMPLE = Object.freeze({
   market: "on-demand",
   hours: 1,
   diskGiB: 16,
+  private: false,
 });
+
+/** owner and name of a github.com repository, or null. Private repositories are GitHub only for now. */
+export function githubRepo(url) {
+  const m = typeof url === "string" && url.match(/^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(\.git)?$/);
+  return m && m[2] !== "." && m[2] !== ".." ? { owner: m[1], name: m[2] } : null;
+}
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -58,7 +66,9 @@ export function checkRecipe(r) {
   if (!ID.test(r.id ?? "")) p.push("id: lowercase letters, digits and dashes, up to 40 characters.");
   if (typeof r.name !== "string" || !r.name.trim() || r.name.length > 80) p.push("name: 1 to 80 characters.");
   else if (!command(r.name, true) || r.name.includes("\n")) p.push("name: a single line of plain text.");
-  if (!validRepo(r.repo)) p.push("repo: a public https Git URL without user, password, port or query.");
+  if (!validRepo(r.repo)) p.push("repo: an https Git URL without user, password, port or query.");
+  if (r.private !== undefined && typeof r.private !== "boolean") p.push("private: true or false.");
+  else if (r.private && !githubRepo(r.repo)) p.push("private: private repositories work on github.com only, for example https://github.com/you/your-project");
   if (!COMMIT.test(r.commit ?? "")) p.push("commit: the full commit hash (40 or 64 hex characters). Branch names are not allowed, so you approve exactly the code that runs.");
   if (!command(r.setup, false)) p.push(`setup: plain text, up to ${MAX_CMD} characters.`);
   if (!command(r.run, true)) p.push(`run: required, plain text, up to ${MAX_CMD} characters.`);
@@ -80,6 +90,6 @@ export function normalizeRecipe(r) {
     id: r.id, name: r.name.trim(), repo: r.repo, commit: r.commit,
     setup: r.setup || "", run: r.run, workdir: r.workdir || ".",
     outputs: [...r.outputs], progressFile: r.progressFile || "",
-    type: r.type, market: r.market, hours: r.hours, diskGiB: r.diskGiB,
+    type: r.type, market: r.market, hours: r.hours, diskGiB: r.diskGiB, private: r.private === true,
   };
 }

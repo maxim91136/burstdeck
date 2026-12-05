@@ -15,14 +15,14 @@ const ROUTES = [
   ["POST", /^\/api\/recipes$/, "saveRecipe", (b) => [b]],
   ["POST", /^\/api\/recipes\/([a-z0-9-]+)\/delete$/, "deleteRecipe", (b, m) => [m[1]]],
   ["POST", /^\/api\/runs$/, "request", (b) => [b.recipeId, typeof b.market === "string" ? b.market : undefined]],
-  ["POST", /^\/api\/runs\/([a-z0-9]+)\/approve$/, "approve", (b, m) => [m[1], b.terms]],
+  ["POST", /^\/api\/runs\/([a-z0-9]+)\/approve$/, "approve", (b, m) => [m[1], b.terms, typeof b.githubToken === "string" ? b.githubToken : undefined]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/reject$/, "reject", (b, m) => [m[1]]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/requote$/, "requote", (b, m) => [m[1], typeof b.region === "string" ? b.region : undefined, typeof b.market === "string" ? b.market : undefined]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/stop$/, "stop", (b, m) => [m[1]]],
   ["POST", /^\/api\/check$/, "setupCheck", () => []],
   ["POST", /^\/api\/board$/, "priceBoard", () => []],
   ["POST", /^\/api\/spend$/, "spend", (b) => [{ force: b.force === true }]],
-  ["POST", /^\/api\/inspect$/, "inspect", (b) => [b.repo]],
+  ["POST", /^\/api\/inspect$/, "inspect", (b) => [b.repo, { private: b.private === true, token: typeof b.githubToken === "string" ? b.githubToken : undefined }]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/result$/, "resultLink", (b, m) => [m[1], b.file]],
 ];
 

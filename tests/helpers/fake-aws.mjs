@@ -37,6 +37,10 @@ const jsonRes = (o, status = 200) => new Response(JSON.stringify(o), { status, h
 
 export class FakeAws {
   constructor({ deck, clock }) {
+    this.uploads = new Map();
+    this.failPart = null;
+    this.githubSeen = [];
+    this.github = { owner: "you", name: "secret-sim", token: "github_pat_TESTTOKEN0123456789abcdefABCDEF", commit: "a".repeat(40), files: ["run.py", "requirements.txt"], tarball: new Uint8Array([31, 139, 8, 0, 1, 2, 3, 4]) };
     this.deck = deck; // to read the panel's public keys, like AWS fetches them from /.well-known
     this.clock = clock;
     this.sessions = new Map();
@@ -91,6 +95,7 @@ export class FakeAws {
     const body = typeof init.body === "string" ? init.body : "";
     const host = u.hostname;
     if (host === "github.com" || host === "raw.githubusercontent.com" || host === "git.example.org") return this.git(u, init);
+    if (host === "api.github.com" || host === "codeload.github.com") return this.githubApi(u, init);
     if (host.startsWith("sts.")) return this.sts(new URLSearchParams(body));
     const session = this.session(init.headers || {});
     if (!session) return xmlErr(403, "InvalidClientTokenId", "The security token included in the request is invalid.");
@@ -99,6 +104,9 @@ export class FakeAws {
     if (host.startsWith("servicequotas.")) return jsonRes({ Quota: { Value: this.quota[JSON.parse(body).QuotaCode] ?? 0 } });
     if (host.startsWith("ssm.")) return this.ssm(session, { ...JSON.parse(body), region: host.split(".")[1] });
     if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "3.17", Unit: "USD" } }, Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
+    if (host.endsWith(".amazonaws.com") && host.includes(".s3.") && ["PUT", "POST", "DELETE"].includes(init.method)) {
+      return this.s3Write(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)), u, init);
+    }
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) {
       const r = this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
       return init.method === "HEAD" ? new Response(null, { status: r.status }) : r;
@@ -271,6 +279,57 @@ export class FakeAws {
     return jsonRes({ Parameter: { Value: req.Name.includes("/arm64/") ? "ami-0ubuntuarm64" : "ami-0ubuntuamd64" } });
   }
 
+  /** S3 writes: a single PUT, or a multipart upload (start, parts, complete, abort). Bodies are bytes. */
+  s3Write(session, bucket, key, u, init) {
+    const arn = `arn:aws:s3:::${bucket}/${key}`;
+    const q = u.searchParams;
+    this.calls.push(`s3:${init.method}${q.has("uploads") ? ":start" : q.has("partNumber") ? ":part" : q.has("uploadId") ? (init.method === "DELETE" ? ":abort" : ":complete") : ""}`);
+    if (init.method === "DELETE") {
+      if (!this.allowed(session, "s3:AbortMultipartUpload", arn)) return xmlErr(403, "AccessDenied", "Access Denied");
+      this.uploads.delete(q.get("uploadId"));
+      return new Response(null, { status: 204 });
+    }
+    if (!this.allowed(session, "s3:PutObject", arn)) return xmlErr(403, "AccessDenied", "Access Denied");
+    const bytes = init.body ? new Uint8Array(init.body) : new Uint8Array(0);
+    if (q.has("uploads")) {
+      const id = `up${this.uploads.size + 1}`;
+      this.uploads.set(id, { key: `${bucket}/${key}`, parts: [] });
+      return new Response(`<InitiateMultipartUploadResult><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`, { status: 200 });
+    }
+    if (q.has("partNumber")) {
+      if (this.failPart === Number(q.get("partNumber"))) return xmlErr(500, "InternalError", "We encountered an internal error.");
+      this.uploads.get(q.get("uploadId")).parts[Number(q.get("partNumber")) - 1] = bytes;
+      return new Response(null, { status: 200, headers: { etag: `"etag${q.get("partNumber")}"` } });
+    }
+    if (q.has("uploadId")) {
+      const up = this.uploads.get(q.get("uploadId"));
+      const all = new Uint8Array(up.parts.reduce((n, p) => n + p.length, 0));
+      let at = 0; for (const p of up.parts) { all.set(p, at); at += p.length; }
+      this.s3.set(up.key, all); this.uploads.delete(q.get("uploadId"));
+      return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    }
+    this.s3.set(`${bucket}/${key}`, bytes);
+    return new Response(null, { status: 200, headers: { etag: '"single"' } });
+  }
+
+  /** GitHub's API for one private repository, and its download host. Remembers what headers it saw. */
+  githubApi(u, init) {
+    const h = init.headers || {};
+    this.githubSeen.push({ host: u.hostname, path: u.pathname, auth: h.authorization || null });
+    const gh = this.github;
+    if (u.hostname === "codeload.github.com") {
+      if (h.authorization) return new Response("token sent to codeload", { status: 400 });
+      return u.searchParams.get("token") === "short" ? new Response(gh.tarball, { status: 200, headers: { "content-length": String(gh.tarball.length) } }) : new Response("expired", { status: 403 });
+    }
+    if (h.authorization !== `Bearer ${gh.token}`) return new Response('{"message":"Bad credentials"}', { status: 401 });
+    const base = `/repos/${gh.owner}/${gh.name}`;
+    if (u.pathname === base) return jsonRes({ default_branch: "main", private: true });
+    if (u.pathname === `${base}/commits/main`) return jsonRes({ sha: gh.commit });
+    if (u.pathname === `${base}/contents` && u.searchParams.get("ref") === gh.commit) return jsonRes(gh.files.map((name) => ({ name, type: "file" })));
+    if (u.pathname === `${base}/tarball/${gh.commit}`) return new Response(null, { status: 302, headers: { location: gh.redirect || `https://codeload.github.com/${gh.owner}/${gh.name}/legacy.tar.gz/${gh.commit}?token=short` } });
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  }
+
   s3Get(session, bucket, key) {
     if (!this.allowed(session, "s3:GetObject", `arn:aws:s3:::${bucket}/${key}`)) return xmlErr(403, "AccessDenied", "Access Denied");
     const v = this.s3.get(`${bucket}/${key}`);
@@ -297,8 +356,14 @@ export class FakeAws {
     if (action === "SimulatePrincipalPolicy") {
       if (!this.allowed(session, "iam:SimulatePrincipalPolicy", p.get("PolicySourceArn"))) return xmlErr(403, "AccessDenied", "not allowed");
       const names = [...p.entries()].filter(([k]) => k.startsWith("ActionNames.member.")).map(([, v]) => v);
-      const policies = p.get("PolicySourceArn").endsWith("/bd-control") ? POLICIES.control : POLICIES.start;
-      const members = names.map((a) => `<member><EvalActionName>${a}</EvalActionName><EvalDecision>${evaluate(policies, { action: a, resource: "*" })}</EvalDecision></member>`);
+      const policies = this.policiesOf({ role: p.get("PolicySourceArn").endsWith("/bd-control") ? "control" : "start" });
+      const resource = p.get("ResourceArns.member.1") || "*";
+      const context = {};
+      for (const [k, v] of p.entries()) {
+        const m = k.match(/^ContextEntries\.member\.(\d+)\.ContextKeyName$/);
+        if (m) context[v] = p.get(`ContextEntries.member.${m[1]}.ContextKeyValues.member.1`);
+      }
+      const members = names.map((a) => `<member><EvalActionName>${a}</EvalActionName><EvalDecision>${evaluate(policies, { action: a, resource, context })}</EvalDecision></member>`);
       return ok(`<SimulatePrincipalPolicyResponse><SimulatePrincipalPolicyResult><EvaluationResults>${members.join("")}</EvaluationResults></SimulatePrincipalPolicyResult></SimulatePrincipalPolicyResponse>`);
     }
     throw new Error(`fake IAM: unexpected action ${action}`);

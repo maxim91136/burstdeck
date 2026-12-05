@@ -119,6 +119,14 @@ export function startPolicy() {
         Action: "ssm:GetParameter",
         Resource: UBUNTU_PARAMS.map((p) => arn("ssm", `parameter${p}`, { region: "any", account: false })),
       },
+      {
+        // Private code: at approval the panel puts the archive of exactly this run's commit into the bucket.
+        // Only under this run's own name (the run id from the token), only writing: no reading, listing or deleting.
+        Sid: "PutCodeOfThisRunOnly",
+        Effect: "Allow",
+        Action: ["s3:PutObject", "s3:AbortMultipartUpload"],
+        Resource: { "Fn::Sub": "\${ResultsBucket.Arn}/code/\${!aws:PrincipalTag/run}-*" },
+      },
     ],
   };
 }
@@ -212,6 +220,8 @@ export function serverPolicy() {
     Version: "2012-10-17",
     Statement: [
       { Sid: "WriteOwnResults", Effect: "Allow", Action: "s3:PutObject", Resource: { "Fn::Sub": "${ResultsBucket.Arn}/runs/*" } },
+      // Private code: the server fetches its archive by its exact, unguessable name. No ListBucket anywhere.
+      { Sid: "ReadCodeByExactName", Effect: "Allow", Action: "s3:GetObject", Resource: { "Fn::Sub": "${ResultsBucket.Arn}/code/*" } },
     ],
   };
 }
@@ -303,6 +313,7 @@ export function template() {
           LifecycleConfiguration: {
             Rules: [
               { Id: "expire-runs", Status: "Enabled", Prefix: "runs/", ExpirationInDays: { Ref: "ResultsRetentionDays" } },
+              { Id: "expire-code", Status: "Enabled", Prefix: "code/", ExpirationInDays: 1 },
               { Id: "abort-uploads", Status: "Enabled", AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } },
             ],
           },

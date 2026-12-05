@@ -42,6 +42,8 @@ REPO=$(spec repo)
 COMMIT=$(spec commit)
 WORKDIR=$(spec workdir)
 PROGRESS=$(spec progressFile)
+CODE_KEY=$(spec codeKey)       # private code: the archive the panel put into the bucket for this run only
+CODE_SHA256=$(spec codeSha256) # and its checksum
 spec setup > setup.sh
 spec run > run.sh
 spec outputs > outputs.txt
@@ -61,7 +63,7 @@ status_json() {
 a = sys.argv[1:]
 print(json.dumps({"runId": a[0], "phase": a[1], "exitCode": int(a[2]) if a[2] else None, "detail": a[3],
   "progress": a[4], "commit": a[5], "startedAt": int(a[6]), "updatedAt": int(time.time())}))' \
-    "$RUN_ID" "$PHASE" "$EXIT_CODE" "$DETAIL" "$progress" "$(git -C repo rev-parse HEAD 2>/dev/null)" "$STARTED"
+    "$RUN_ID" "$PHASE" "$EXIT_CODE" "$DETAIL" "$progress" "$(git -C repo rev-parse HEAD 2>/dev/null || { [ -n "$CODE_KEY" ] && echo "$COMMIT"; })" "$STARTED"
 }
 
 save() {
@@ -121,16 +123,28 @@ save
 # The job user: no sudo, and no route to the metadata service (so no AWS credentials).
 id runner > /dev/null 2>&1 || useradd --create-home --shell /bin/bash runner
 iptables -A OUTPUT -m owner --uid-owner runner -d 169.254.169.254 -j REJECT || finish failed "" "could not isolate the job from instance credentials"
-as_runner() { runuser -u runner -- env -i HOME="$RUNNER_HOME" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 bash -c "$1"; }
+as_runner() { runuser -u runner -- env -i HOME="$RUNNER_HOME" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 BURSTDECK_COMMIT="$COMMIT" bash -c "$1"; }
+export BURSTDECK_COMMIT="$COMMIT" # the approved version, for scripts (an archive of private code has no .git)
 
 # --- code at exactly the approved commit ------------------------------------------------------------
 PHASE=cloning; save
-mkdir -p repo && git -C repo init -q && git -C repo remote add origin "$REPO"
-if ! git -C repo fetch -q --depth 1 origin "$COMMIT"; then
-  git -C repo fetch -q origin || finish failed "" "could not fetch the repository"
+if [ -n "$CODE_KEY" ]; then
+  # Private code: the panel fetched exactly this commit from GitHub and put it here under a name nobody can
+  # guess. The server never sees a token. The checksum proves these are the bytes the panel received.
+  $AWS s3 cp "s3://$BUCKET/$CODE_KEY" code.tar.gz --region "$REGION" --only-show-errors || finish failed "" "could not fetch the private code from the bucket"
+  [ "$(sha256sum code.tar.gz | cut -d' ' -f1)" = "$CODE_SHA256" ] || finish failed "" "the private code does not match its checksum"
+  mkdir -p repo
+  # GitHub puts everything into one folder owner-repo-sha/; no owners, modes or setuid bits from the archive.
+  tar -xzf code.tar.gz -C repo --strip-components=1 --no-same-owner --no-same-permissions || finish failed "" "could not unpack the private code"
+  rm -f code.tar.gz
+else
+  mkdir -p repo && git -C repo init -q && git -C repo remote add origin "$REPO"
+  if ! git -C repo fetch -q --depth 1 origin "$COMMIT"; then
+    git -C repo fetch -q origin || finish failed "" "could not fetch the repository"
+  fi
+  git -C repo -c advice.detachedHead=false checkout -q "$COMMIT" || finish failed "" "commit not found in the repository"
+  [ "$(git -C repo rev-parse HEAD)" = "$COMMIT" ] || finish failed "" "checked-out commit differs from the approved one"
 fi
-git -C repo -c advice.detachedHead=false checkout -q "$COMMIT" || finish failed "" "commit not found in the repository"
-[ "$(git -C repo rev-parse HEAD)" = "$COMMIT" ] || finish failed "" "checked-out commit differs from the approved one"
 [ -d "repo/$WORKDIR" ] || finish failed "" "workdir does not exist at this commit"
 chown -R runner:runner repo
 

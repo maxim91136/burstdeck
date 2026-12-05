@@ -151,6 +151,12 @@
               }
             },
             {
+              "Id": "expire-code",
+              "Status": "Enabled",
+              "Prefix": "code/",
+              "ExpirationInDays": 1
+            },
+            {
               "Id": "abort-uploads",
               "Status": "Enabled",
               "AbortIncompleteMultipartUpload": {
@@ -232,6 +238,14 @@
                   "Action": "s3:PutObject",
                   "Resource": {
                     "Fn::Sub": "${ResultsBucket.Arn}/runs/*"
+                  }
+                },
+                {
+                  "Sid": "ReadCodeByExactName",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/code/*"
                   }
                 }
               ]
@@ -486,6 +500,17 @@
                       "Fn::Sub": "arn:${AWS::Partition}:ssm:*::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
                     }
                   ]
+                },
+                {
+                  "Sid": "PutCodeOfThisRunOnly",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:AbortMultipartUpload"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/code/${!aws:PrincipalTag/run}-*"
+                  }
                 }
               ]
             }

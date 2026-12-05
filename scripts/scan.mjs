@@ -17,6 +17,7 @@ export const ALLOWED = new Map([
   ["wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "AWS documentation example secret used in the S3 presigned URL example"],
   ["wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "AWS documentation example secret used in the SigV4 test vectors"],
   ["noreply@anthropic.com", "commit co-author address, not personal"],
+  ["github_pat_TESTTOKEN0123456789abcdefABCDEF", "made-up GitHub token for the tests of private code, not a real one"],
   ["kontakt@burstdeck.dev", "public contact address for \"Report a problem\", chosen by the project"],
   ["123456789012", "AWS documentation placeholder account"],
   ["111122223333", "AWS documentation placeholder account"],

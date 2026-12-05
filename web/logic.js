@@ -45,6 +45,7 @@ export function recipeFromDraft(d, types) {
     outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
     ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
     type: d.type || pickType(types, d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
+    ...(d.private ? { private: true } : {}),
   };
 }
 

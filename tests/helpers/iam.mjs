@@ -88,7 +88,7 @@ export function resolve(node, values) {
         if (name in values) return values[name];
         if (name.includes(":")) return m; // an IAM policy variable such as ${aws:PrincipalTag/run}
         throw new Error(`resolve: no value for \${${name}}`);
-      });
+      }).replace(/\$\{!/g, "${"); // ${!x} is CloudFormation's way to write a literal ${x}
     }
   }
   return Object.fromEntries(keys.map((k) => [k, resolve(node[k], values)]));

@@ -190,3 +190,28 @@ test("the evaluator refuses constructs it does not understand", () => {
   assert.throws(() => evaluate([{ Statement: [{ Effect: "Allow", Action: "*", Resource: "*", Condition: { DateGreaterThan: { "aws:CurrentTime": "x" } } }] }], { action: "a", resource: "r" }));
   assert.throws(() => evaluate([{ Statement: [{ Effect: "Allow", NotAction: "x", Resource: "*" }] }], { action: "a", resource: "r" }));
 });
+
+test("private code: the start role writes only this run's archive, and never reads, lists or deletes", () => {
+  const as = (action, key, run = RUN) => evaluate(START, { action, resource: `arn:aws:s3:::bd-results/${key}`, context: { "aws:PrincipalTag/run": run } });
+  assert.equal(as("s3:PutObject", `code/${RUN}-0123456789abcdef0123456789abcdef.tar.gz`), "allowed");
+  assert.equal(as("s3:AbortMultipartUpload", `code/${RUN}-0123456789abcdef0123456789abcdef.tar.gz`), "allowed");
+  assert.notEqual(as("s3:PutObject", "code/otherrun99-0123.tar.gz"), "allowed", "not under another run's name");
+  assert.notEqual(as("s3:PutObject", `runs/${RUN}/results.tar.gz`), "allowed", "not into the results");
+  assert.notEqual(evaluate(START, { action: "s3:PutObject", resource: `arn:aws:s3:::bd-results/code/${RUN}-x.tar.gz`, context: {} }), "allowed", "not without the run tag");
+  for (const a of ["s3:GetObject", "s3:DeleteObject", "s3:ListBucket"]) assert.notEqual(as(a, `code/${RUN}-x.tar.gz`), "allowed", a);
+});
+
+test("private code: the server reads an archive by its exact name but cannot list the bucket; the control role cannot write code", () => {
+  assert.equal(evaluate(SERVER, { action: "s3:GetObject", resource: "arn:aws:s3:::bd-results/code/run0001abc-0123.tar.gz" }), "allowed");
+  assert.notEqual(evaluate(SERVER, { action: "s3:ListBucket", resource: "arn:aws:s3:::bd-results" }), "allowed");
+  assert.notEqual(evaluate(SERVER, { action: "s3:PutObject", resource: "arn:aws:s3:::bd-results/code/run0001abc-0123.tar.gz" }), "allowed");
+  assert.notEqual(evaluate(SERVER, { action: "s3:GetObject", resource: "arn:aws:s3:::bd-results/runs/run0001abc/results.tar.gz" }), "allowed");
+  for (const a of ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]) assert.notEqual(evaluate(CONTROL, { action: a, resource: "arn:aws:s3:::bd-results/code/run0001abc-0123.tar.gz" }), "allowed", a);
+});
+
+test("private code: archives expire after one day, unfinished uploads too", () => {
+  const rules = tpl.Resources.ResultsBucket.Properties.LifecycleConfiguration.Rules;
+  assert.deepEqual(rules.find((r) => r.Id === "expire-code"), { Id: "expire-code", Status: "Enabled", Prefix: "code/", ExpirationInDays: 1 });
+  assert.equal(rules.find((r) => r.Id === "abort-uploads").AbortIncompleteMultipartUpload.DaysAfterInitiation, 1);
+  assert.equal(rules.find((r) => r.Id === "abort-uploads").Prefix, undefined, "for the whole bucket");
+});

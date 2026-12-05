@@ -62,11 +62,24 @@ Du kannst jede Zeile der Vorlagen lesen, bevor etwas angelegt wird, und alles mi
 
 Öffne **Deine Jobs → Neuer Job** und tipp unter *Zum Ausprobieren* auf eines der fertigen Beispiele (zum Beispiel *π schätzen*), dann speichern. Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter.
 
-Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, das Repository öffentlich lassen, `run.py` ändern und den Link unter **Neuer Job** einfügen.
+Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, `run.py` ändern und den Link unter **Neuer Job** einfügen. Das Repository darf öffentlich oder privat sein.
+
+## Privater Code
+
+Liegt dein Code in einem privaten Repository auf GitHub, hakst du unter **Neuer Job** *Privates Repository auf GitHub* an und fügst ein Token ein. So legst du es an:
+
+1. Auf GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. **Expiration:** 1 Tag (oder so kurz, wie es für dich passt).
+3. **Repository access:** *Only select repositories*, nur das eine Repository.
+4. **Permissions → Repository permissions → Contents:** *Read-only*. Sonst nichts.
+
+Was mit dem Token passiert: Es bleibt nur im Speicher dieses Browser-Tabs, nicht im Browser-Speicher, nicht im Pult, nicht in AWS. Bei der Freigabe holt das Pult damit einmal genau die freigegebene Version als Archiv von GitHub und legt sie in deinen Ergebnis-Bucket, unter einem Namen, den niemand erraten kann. Der Server lädt nur dieses Archiv, prüft die Prüfsumme und packt es aus. Er sieht nie ein Token. AWS löscht das Archiv nach einem Tag.
+
+Grenzen: nur GitHub, höchstens 100 MB, keine Submodule, kein Git LFS, kein `.git`-Ordner auf dem Server (die Version steht in `BURSTDECK_COMMIT`). Hast du Burstdeck vor dieser Funktion eingerichtet, aktualisier den Stack in CloudFormation mit der aktuellen Vorlage; die Einrichtungsprüfung zeigt das unter *Privater Code*.
 
 ## Gut zu wissen, bevor du anfängst
 
-- **Nur öffentlicher Code.** Burstdeck holt dein Skript aus einem öffentlichen Git-Repository, in einer festen Version. Noch keine privaten Repositorys, keine Geheimnisse, keine hochgeladenen Eingabedateien.
+- **Code aus Git, in einer festen Version.** Öffentlich von jedem Git-Host, privat von GitHub (siehe oben). Noch keine Geheimnisse für deine Skripte, keine hochgeladenen Eingabedateien.
 - **Neue AWS-Konten haben kleine Kontingente.** Oft am Anfang nur wenige Kerne. Das Pult sagt dir das vor einem Start und verlinkt die Seite, auf der du AWS um mehr bittest. Das kann Stunden dauern.
 - **Spot kann zurückgeholt werden.** Spot-Server nutzen ungenutzte Rechenkapazität von AWS und sind deshalb oft viel billiger, aber AWS kann sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse.
 - **Keine GPUs, keine Dauerserver, nur AWS.**

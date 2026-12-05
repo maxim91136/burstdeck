@@ -62,11 +62,24 @@ You can read every line of what the templates create before you create it, and d
 
 Open **Your jobs → New job** and tap one of the ready-made examples under *To try it out* (for example *Estimate π*), then save. Get the price, look at the maximum, lift the cover, hold the red button. When the run is done, download its results.
 
-For your own code, start from [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, keep the repository public, change `run.py`, and paste its link into **New job**.
+For your own code, start from [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, change `run.py`, and paste its link into **New job**. The repository can be public or private.
+
+## Private code
+
+If your code is in a private repository on GitHub, tick *Private repository on GitHub* under **New job** and paste a token. To create it:
+
+1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. **Expiration:** 1 day (or as short as suits you).
+3. **Repository access:** *Only select repositories*, just the one repository.
+4. **Permissions → Repository permissions → Contents:** *Read-only*. Nothing else.
+
+What happens to the token: it stays only in the memory of this browser tab, not in browser storage, not in the panel, not in AWS. When you approve, the panel uses it once to fetch exactly the approved version as an archive from GitHub and puts it into your results bucket under a name nobody can guess. The server downloads only that archive, checks its checksum and unpacks it. It never sees a token. AWS deletes the archive after one day.
+
+Limits: GitHub only, at most 100 MB, no submodules, no Git LFS, no `.git` folder on the server (the version is in `BURSTDECK_COMMIT`). If you set up Burstdeck before this feature, update the stack in CloudFormation with the current template; the setup check shows this under *Private code*.
 
 ## Good to know before you start
 
-- **Only public code.** Burstdeck fetches your script from a public Git repository at a fixed version. No private repositories, no secrets, no uploaded input files yet.
+- **Code from Git, at a fixed version.** Public from any Git host, private from GitHub (see above). No secrets for your scripts and no uploaded input files yet.
 - **New AWS accounts have small quotas.** Often only a few cores at first. The panel tells you before a start and links the page where you ask AWS for more, which can take hours.
 - **Spot can be taken back.** Spot servers use AWS's unused capacity and are often much cheaper for it, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
 - **No GPUs, no servers that run all the time, AWS only.**
