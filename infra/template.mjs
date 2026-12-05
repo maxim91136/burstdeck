@@ -127,6 +127,22 @@ export function startPolicy() {
         Action: ["s3:PutObject", "s3:AbortMultipartUpload"],
         Resource: { "Fn::Sub": "\${ResultsBucket.Arn}/code/\${!aws:PrincipalTag/run}-*" },
       },
+      {
+        // Input files of exactly this run: put and remove. Nothing of other runs, and no reading.
+        Sid: "InputsOfThisRunOnly",
+        Effect: "Allow",
+        Action: ["s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+        Resource: { "Fn::Sub": "\${ResultsBucket.Arn}/inputs/\${!aws:PrincipalTag/run}-*" },
+      },
+      {
+        // Before a start: are this run's files still there? One listing instead of one request per file (Cloudflare
+        // allows 50 subrequests per request on the free plan). Only names under this run's own prefix.
+        Sid: "ListInputsOfThisRunOnly",
+        Effect: "Allow",
+        Action: "s3:ListBucket",
+        Resource: { "Fn::GetAtt": ["ResultsBucket", "Arn"] },
+        Condition: { StringLike: { "s3:prefix": "inputs/\${aws:PrincipalTag/run}-*" } },
+      },
     ],
   };
 }
@@ -222,6 +238,7 @@ export function serverPolicy() {
       { Sid: "WriteOwnResults", Effect: "Allow", Action: "s3:PutObject", Resource: { "Fn::Sub": "${ResultsBucket.Arn}/runs/*" } },
       // Private code: the server fetches its archive by its exact, unguessable name. No ListBucket anywhere.
       { Sid: "ReadCodeByExactName", Effect: "Allow", Action: "s3:GetObject", Resource: { "Fn::Sub": "${ResultsBucket.Arn}/code/*" } },
+      { Sid: "ReadInputsByExactName", Effect: "Allow", Action: "s3:GetObject", Resource: { "Fn::Sub": "${ResultsBucket.Arn}/inputs/*" } },
     ],
   };
 }
@@ -314,6 +331,7 @@ export function template() {
             Rules: [
               { Id: "expire-runs", Status: "Enabled", Prefix: "runs/", ExpirationInDays: { Ref: "ResultsRetentionDays" } },
               { Id: "expire-code", Status: "Enabled", Prefix: "code/", ExpirationInDays: 1 },
+              { Id: "expire-inputs", Status: "Enabled", Prefix: "inputs/", ExpirationInDays: 3 },
               { Id: "abort-uploads", Status: "Enabled", AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } },
             ],
           },

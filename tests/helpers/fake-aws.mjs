@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 // A fake AWS for the panel's tests. It speaks the same wire formats as AWS (query/XML, JSON, S3) and, most
 // importantly, enforces the REAL policies from the generated CloudFormation template with tests/helpers/iam.mjs:
 // a launch that the start role would not allow fails here too.
@@ -107,9 +108,20 @@ export class FakeAws {
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.") && ["PUT", "POST", "DELETE"].includes(init.method)) {
       return this.s3Write(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)), u, init);
     }
+    if (host.endsWith(".amazonaws.com") && host.includes(".s3.") && u.searchParams.get("list-type") === "2") {
+      const bucket = host.split(".s3.")[0], prefix = u.searchParams.get("prefix") || "";
+      this.calls.push("s3:LIST");
+      if (!this.allowed(session, "s3:ListBucket", `arn:aws:s3:::${bucket}`, { "s3:prefix": prefix })) return xmlErr(403, "AccessDenied", "Access Denied");
+      const items = [...this.s3.entries()].filter(([k]) => k.startsWith(`${bucket}/${prefix}`))
+        .map(([k, v]) => `<Contents><Key>${k.slice(bucket.length + 1)}</Key><Size>${v.length}</Size></Contents>`).join("");
+      return new Response(`<ListBucketResult>${items}</ListBucketResult>`, { status: 200 });
+    }
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.")) {
       const r = this.s3Get(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)));
-      return init.method === "HEAD" ? new Response(null, { status: r.status }) : r;
+      if (init.method !== "HEAD") return r;
+      this.calls.push("s3:HEAD");
+      const v = this.s3.get(`${host.split(".s3.")[0]}/${decodeURIComponent(u.pathname.slice(1))}`);
+      return new Response(null, { status: r.status, headers: r.ok && v ? { "content-length": String(v.length) } : {} });
     }
     if (host === "iam.amazonaws.com") return this.iam(session, new URLSearchParams(body));
     if (host === "budgets.amazonaws.com") return this.budgets(session, JSON.parse(body), init.headers["x-amz-target"]);
@@ -239,7 +251,10 @@ export class FakeAws {
     const token = p.get("ClientToken");
     if (token && this.tokens.has(token)) return ok(`<RunInstancesResponse><instancesSet><item><instanceId>${this.tokens.get(token)}</instanceId></item></instancesSet></RunInstancesResponse>`);
     const id = `i-${String(this.instances.size + 1).padStart(17, "0")}`;
-    const userData = new TextDecoder().decode(Uint8Array.from(atob(p.get("UserData")), (c) => c.charCodeAt(0)));
+    // Like cloud-init: user data that starts with the gzip header is unpacked first. EC2 checks the 16 KB.
+    const raw = Uint8Array.from(atob(p.get("UserData")), (c) => c.charCodeAt(0));
+    if (raw.length > 16 * 1024) return xmlErr(400, "InvalidParameterValue", "User data is limited to 16384 bytes");
+    const userData = new TextDecoder().decode(raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw);
     this.instances.set(id, { id, region, securityGroup: group.id, type: p.get("InstanceType"), state: "pending", launchTime: this.clock.now().toISOString(), tags: tagsFor("instance"), userData, spot, maxPrice: p.get("InstanceMarketOptions.SpotOptions.MaxPrice"), params: Object.fromEntries(p) });
     if (token) this.tokens.set(token, id);
     return ok(`<RunInstancesResponse><instancesSet><item><instanceId>${id}</instanceId></item></instancesSet></RunInstancesResponse>`);
@@ -283,7 +298,12 @@ export class FakeAws {
   s3Write(session, bucket, key, u, init) {
     const arn = `arn:aws:s3:::${bucket}/${key}`;
     const q = u.searchParams;
-    this.calls.push(`s3:${init.method}${q.has("uploads") ? ":start" : q.has("partNumber") ? ":part" : q.has("uploadId") ? (init.method === "DELETE" ? ":abort" : ":complete") : ""}`);
+    this.calls.push(`s3:${init.method}${q.has("uploads") ? ":start" : q.has("partNumber") ? ":part" : q.has("uploadId") ? (init.method === "DELETE" ? ":abort" : ":complete") : init.method === "DELETE" ? ":object" : ""}`);
+    if (init.method === "DELETE" && !q.has("uploadId")) {
+      if (!this.allowed(session, "s3:DeleteObject", arn)) return xmlErr(403, "AccessDenied", "Access Denied");
+      this.s3.delete(`${bucket}/${key}`);
+      return new Response(null, { status: 204 });
+    }
     if (init.method === "DELETE") {
       if (!this.allowed(session, "s3:AbortMultipartUpload", arn)) return xmlErr(403, "AccessDenied", "Access Denied");
       this.uploads.delete(q.get("uploadId"));

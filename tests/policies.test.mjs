@@ -215,3 +215,19 @@ test("private code: archives expire after one day, unfinished uploads too", () =
   assert.equal(rules.find((r) => r.Id === "abort-uploads").AbortIncompleteMultipartUpload.DaysAfterInitiation, 1);
   assert.equal(rules.find((r) => r.Id === "abort-uploads").Prefix, undefined, "for the whole bucket");
 });
+
+test("input files: the start role handles only this run's files; the server reads by exact name; nobody lists", () => {
+  const as = (action, key, run = RUN) => evaluate(START, { action, resource: `arn:aws:s3:::bd-results/${key}`, context: { "aws:PrincipalTag/run": run } });
+  const mine = `inputs/${RUN}-0123456789abcdef0123456789abcdef/data.csv`;
+  for (const a of ["s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]) assert.equal(as(a, mine), "allowed", a);
+  assert.notEqual(as("s3:GetObject", mine), "allowed", "the panel does not read the files back");
+  const list = (prefix, run = RUN) => evaluate(START, { action: "s3:ListBucket", resource: "arn:aws:s3:::bd-results", context: { "aws:PrincipalTag/run": run, "s3:prefix": prefix } });
+  assert.equal(list(`inputs/${RUN}-0123456789abcdef0123456789abcdef/`), "allowed");
+  for (const p of ["inputs/", "", "runs/", `inputs/otherrun99-0123/`, "code/"]) assert.notEqual(list(p), "allowed", `list ${p || "(all)"}`);
+  for (const a of ["s3:PutObject", "s3:DeleteObject"]) assert.notEqual(as(a, "inputs/otherrun99-0123/data.csv"), "allowed", `${a} on another run`);
+  assert.notEqual(evaluate(START, { action: "s3:PutObject", resource: `arn:aws:s3:::bd-results/${mine}`, context: {} }), "allowed", "not without the run tag");
+  assert.notEqual(as("s3:GetObject", `runs/${RUN}/results.tar.gz`), "allowed", "no reading of results");
+  assert.equal(evaluate(SERVER, { action: "s3:GetObject", resource: `arn:aws:s3:::bd-results/${mine}` }), "allowed");
+  for (const a of ["s3:PutObject", "s3:DeleteObject"]) assert.notEqual(evaluate(SERVER, { action: a, resource: `arn:aws:s3:::bd-results/${mine}` }), "allowed", a);
+  assert.notEqual(evaluate(SERVER, { action: "s3:ListBucket", resource: "arn:aws:s3:::bd-results" }), "allowed");
+});

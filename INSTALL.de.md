@@ -66,6 +66,21 @@ Du kannst jede Zeile der Vorlagen lesen, bevor etwas angelegt wird, und alles mi
 
 Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, `run.py` ändern und den Link unter **Neuer Job** einfügen. Das Repository darf öffentlich oder privat sein.
 
+## Eingabedateien
+
+Braucht dein Skript Daten, die nicht ins Git gehören, zum Beispiel eine Messreihe oder ein Modell, lädst du sie im Ticket hoch, nachdem du den Preis geholt hast: **Eingabedateien → Dateien wählen**.
+
+- Auf dem Server liegen sie im Ordner `inputs/` neben deinem Code. Die Umgebungsvariable `BURSTDECK_INPUTS` zeigt auf den Ordner.
+- **Grenzen:** höchstens 100 MB je Datei, 20 Dateien, zusammen 1 GB. Dateinamen nur aus Buchstaben ohne Umlaute, Ziffern, `.`, `_` und `-`.
+- **Zeit:** Gib den Lauf innerhalb von 60 Stunden frei. Nach 3 Tagen löscht AWS die Dateien aus deinem Bucket.
+- **Nur lesbar:** Dein Skript kann die Dateien lesen, aber nicht ändern. Zum Ändern erst kopieren.
+- **Größer?** Lade die Daten im Skript selbst herunter, zum Beispiel von einer Download-Adresse.
+- **Gepackt?** Denk beim Plattenplatz ans Entpacken.
+- Die Freigabe gilt genau für die Dateien im Ticket: Name, Größe und Prüfsumme. Der Server prüft jede Datei, bevor dein Skript startet.
+- Liegt in deinem Repository schon ein Ordner `inputs/`, bricht der Lauf ab. Benenne ihn um.
+
+Hast du Burstdeck vor dieser Funktion eingerichtet, aktualisier den Stack in CloudFormation mit der aktuellen Vorlage. Die Einrichtungsprüfung zeigt das unter *Eingabedateien*.
+
 ## Privater Code
 
 Liegt dein Code in einem privaten Repository auf GitHub, hakst du unter **Neuer Job** *Privates Repository auf GitHub* an und fügst ein Token ein. So legst du es an:
@@ -81,7 +96,7 @@ Grenzen: nur GitHub, höchstens 100 MB, keine Submodule, kein Git LFS, kein `.gi
 
 ## Gut zu wissen, bevor du anfängst
 
-- **Code aus Git, in einer festen Version.** Öffentlich von jedem Git-Host, privat von GitHub (siehe oben). Noch keine Geheimnisse für deine Skripte, keine hochgeladenen Eingabedateien.
+- **Code aus Git, in einer festen Version.** Öffentlich von jedem Git-Host, privat von GitHub (siehe oben). Eingabedateien bis 100 MB je Datei (siehe oben). Noch keine Geheimnisse für deine Skripte.
 - **Neue AWS-Konten haben kleine Kontingente.** Oft am Anfang nur wenige Kerne. Das Pult sagt dir das vor einem Start und verlinkt die Seite, auf der du AWS um mehr bittest. Das kann Stunden dauern.
 - **Spot kann zurückgeholt werden.** Spot-Server nutzen ungenutzte Rechenkapazität von AWS und sind deshalb oft viel billiger, aber AWS kann sie mit zwei Minuten Vorwarnung zurückholen. Burstdeck sichert dann sofort die Ergebnisse.
 - **Keine GPUs, keine Dauerserver, nur AWS.**

@@ -102,10 +102,22 @@ export async function describeOtherInstances(ctx, creds, region) {
 }
 
 /** Builds the RunInstances parameters. The same parameters are sent first as a dry run. */
+/**
+ * User data as EC2 wants it: gzip-compressed, then base64. EC2 allows 16 KB before base64; cloud-init on Ubuntu
+ * sees the gzip header and unpacks the script before running it. Compressed, the script is about a third.
+ */
+export async function packUserData(text) {
+  const gz = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  if (gz.length > 16 * 1024) throw new Error(`user data over the EC2 limit of 16 KB even compressed (${gz.length} bytes)`);
+  let bin = "";
+  for (let i = 0; i < gz.length; i += 8192) bin += String.fromCharCode(...gz.subarray(i, i + 8192));
+  return btoa(bin);
+}
+
 export function runInstancesParams({ run, imageId, userData, profile, securityGroup, dryRun }) {
   const p = {
     Action: "RunInstances", ImageId: imageId, InstanceType: run.type, MinCount: 1, MaxCount: 1,
-    UserData: btoa(String.fromCharCode(...new TextEncoder().encode(userData))),
+    UserData: userData, // already packed: packUserData
     "IamInstanceProfile.Arn": profile,
     "SecurityGroupId.1": securityGroup,
     InstanceInitiatedShutdownBehavior: "terminate",
@@ -307,6 +319,32 @@ async function s3Send(ctx, creds, region, method, url, body) {
   return r;
 }
 
+/** Puts a small object (a few KB, like a manifest) in one request. */
+export async function putSmallObject(ctx, creds, region, bucket, key, bytes) {
+  await s3Send(ctx, creds, region, "PUT", objectUrl(bucket, region, key), bytes);
+}
+
+/** Deletes one object. S3 answers 204 also when it was already gone. */
+export async function deleteObject(ctx, creds, region, bucket, key) {
+  await s3Send(ctx, creds, region, "DELETE", objectUrl(bucket, region, key));
+}
+
+/** Sizes of the objects under a prefix, by key: one request for up to 1000 objects (enough for 20 files). */
+export async function listSizes(ctx, creds, region, bucket, prefix) {
+  const url = `https://${bucket}.s3.${region}.amazonaws.com/?list-type=2&prefix=${encodeURIComponent(prefix)}&max-keys=1000`;
+  const { headers } = await sign({ method: "GET", url, headers: {}, region, service: "s3", credentials: creds, now: ctx.now(), unsignedPayload: true });
+  const r = await ctx.fetch(url, { method: "GET", headers });
+  const xml = await r.text();
+  if (!r.ok) { const e = parseXml(xml); throw new AwsError("s3", text(e, "Code") || `HTTP${r.status}`, text(e, "Message") || `list answered ${r.status}`, r.status); }
+  const sizes = new Map();
+  for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const key = m[1].match(/<Key>([^<]*)<\/Key>/)?.[1];
+    const size = m[1].match(/<Size>(\d+)<\/Size>/)?.[1];
+    if (key) sizes.set(key.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), Number(size));
+  }
+  return sizes;
+}
+
 export const PART_BYTES = 16 * 1024 * 1024; // S3 wants at least 5 MB per part; 16 MB keeps a 100 MB archive at 7 parts
 
 /**
@@ -316,32 +354,34 @@ export const PART_BYTES = 16 * 1024 * 1024; // S3 wants at least 5 MB per part; 
  */
 export async function uploadArchive(ctx, creds, region, bucket, key, stream, { maxBytes, hash, partBytes = PART_BYTES }) {
   const reader = stream.getReader();
-  let buf = new Uint8Array(partBytes), fill = 0, total = 0, done = false;
+  const buf = new Uint8Array(partBytes);
+  let total = 0, done = false, pending = null; // pending: the rest of a chunk that did not fit into the last part
   const nextPart = async () => {
-    // Fill one part, or less if the stream ends first.
-    while (!done && fill < partBytes) {
-      const { value, done: end } = await reader.read();
-      if (end) { done = true; break; }
-      total += value.length;
-      if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new AwsError("s3", "TooLarge", `over ${maxBytes} bytes`, 413); }
-      hash.update(value);
-      let at = 0;
-      while (at < value.length) {
-        const n = Math.min(partBytes - fill, value.length - at);
-        buf.set(value.subarray(at, at + n), fill); fill += n; at += n;
-        if (fill === partBytes && at < value.length) { buf.pending = value.subarray(at); break; }
+    // Fill one part, or less if the stream ends first. A chunk may be larger than a whole part.
+    let fill = 0;
+    while (fill < partBytes) {
+      let chunk = pending;
+      pending = null;
+      if (!chunk) {
+        if (done) break;
+        const { value, done: end } = await reader.read();
+        if (end) { done = true; break; }
+        total += value.length;
+        if (total > maxBytes) { await reader.cancel().catch(() => {}); throw new AwsError("s3", "TooLarge", `over ${maxBytes} bytes`, 413); }
+        hash.update(value);
+        chunk = value;
       }
-      if (buf.pending) break;
+      const n = Math.min(partBytes - fill, chunk.length);
+      buf.set(chunk.subarray(0, n), fill);
+      fill += n;
+      if (n < chunk.length) pending = chunk.subarray(n);
     }
-    const part = buf.slice(0, fill);
-    const rest = buf.pending; buf.pending = undefined;
-    fill = 0;
-    if (rest) { buf.set(rest, 0); fill = rest.length; }
-    return part;
+    return buf.slice(0, fill);
   };
+  const ended = () => done && !pending;
 
   const first = await nextPart();
-  if (done && fill === 0) {
+  if (ended()) {
     await s3Send(ctx, creds, region, "PUT", objectUrl(bucket, region, key), first);
     return { bytes: total, sha256: hash.hex() };
   }
@@ -354,7 +394,7 @@ export async function uploadArchive(ctx, creds, region, bucket, key, stream, { m
     for (let n = 1; ; n++) {
       const r = await s3Send(ctx, creds, region, "PUT", objectUrl(bucket, region, key, `?partNumber=${n}&uploadId=${encodeURIComponent(uploadId)}`), part);
       etags.push(r.headers.get("etag"));
-      if (done && fill === 0) break;
+      if (ended()) break;
       part = await nextPart();
       if (part.length === 0) break;
     }

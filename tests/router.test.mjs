@@ -132,3 +132,19 @@ test("a second address for the panel: allowed only when listed, the issuer addre
   assert.deepEqual(panelOrigins(env), ["https://deck.example.com", "https://pult.example.com", "https://x.example.com"]);
   assert.deepEqual(panelOrigins({}), []);
 });
+
+test("input files: raw bytes with a size, through to the deck; names are checked for shape; delete by name", async () => {
+  resetAccessCache();
+  const token = await accessToken();
+  calls.length = 0;
+  const put = (path, headers, body = "abc") => run(req(path, { method: "PUT", token, headers: { "x-burstdeck": "1", "content-length": String(body.length), ...headers }, body }));
+  assert.equal((await put("/api/runs/abc123/inputs/data.csv", { "content-type": "application/json" })).status, 415);
+  assert.equal((await run(req("/api/runs/abc123/inputs/data.csv", { method: "PUT", token, headers: { "content-type": "application/octet-stream" }, body: "x" }))).status, 403, "panel header needed");
+  assert.equal((await put("/api/runs/abc123/inputs/data.csv", { "content-type": "application/octet-stream" })).status, 200);
+  assert.equal((await put("/api/runs/abc123/inputs/%E0%A4%A", { "content-type": "application/octet-stream" })).status, 400);
+  assert.equal((await put("/api/runs/abc123/inputs/a%2Fb", { "content-type": "application/octet-stream" })).status, 200, "the deck rejects the name; the router only decodes");
+  assert.equal((await run(req("/api/runs/abc123/inputs/data.csv", { method: "DELETE", token, headers: { "x-burstdeck": "1" } }))).status, 200);
+  assert.deepEqual(calls.map((c) => [c[0], c[1], c[2], typeof c[3]]), [["uploadInput", "abc123", "data.csv", "number"], ["uploadInput", "abc123", "a/b", "number"], ["removeInput", "abc123", "data.csv", "undefined"]]);
+  assert.equal(calls[0][3], 3, "the size from content-length");
+  assert.equal((await run(req("/api/runs/abc123/inputs/x.bin", { method: "PUT", token, headers: { "x-burstdeck": "1", "content-type": "application/octet-stream" }, body: "abc" }))).status, 411, "no size, no upload");
+});

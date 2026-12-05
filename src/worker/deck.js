@@ -19,6 +19,7 @@ import { presignGet } from "./sigv4.js";
 import { inspectRepo, RepoError } from "./repo.js";
 import { inspectPrivate, fetchArchive, validToken, MAX_ARCHIVE_BYTES } from "./github.js";
 import { Sha256 } from "./sha256.js";
+import { INPUT_LIMITS, checkInputs, validInputName, diskNeededGiB, inputStale } from "../shared/inputs.js";
 import { OtherServers } from "./others.js";
 
 export class DeckError extends Error {
@@ -402,6 +403,68 @@ export class Deck {
     return run;
   }
 
+  // ---- input files -------------------------------------------------------------------------------------------
+  /**
+   * Streams one file into the bucket under this run's own prefix and records name, size and checksum. One upload
+   * at a time per panel: a Durable Object has 128 MB, and each upload holds a 16 MB part. The approval terms
+   * change with every file, so the page confirms again once its queue is done.
+   */
+  async uploadInput(runId, name, bytes, stream) {
+    const s0 = await this.load();
+    const run0 = s0.runs[runId];
+    if (!run0) throw new DeckError(404, "No such run.");
+    if (run0.state !== "requested") throw new DeckError(409, "Files can only be added while the run waits for approval.");
+    const problems = checkInputs(run0.inputs, [{ name, bytes }]);
+    if (problems.length) throw new DeckError(400, inputProblem(problems[0]), { problem: problems[0] });
+    if (this.uploading) throw new DeckError(409, "Another file is uploading. Files go one after the other.");
+    this.uploading = runId;
+    try {
+      const creds = await this.credsFor(s0.config, "start", { run: run0.id, type: run0.type, region: run0.region });
+      const prefix = run0.inputsPrefix || `inputs/${run0.id}-${randomHex(16)}`;
+      const key = `${prefix}/${name}`;
+      let up;
+      try {
+        up = await aws.uploadArchive(this.ctx, creds, s0.config.region, s0.config.bucket, key, stream, { maxBytes: Math.min(bytes, INPUT_LIMITS.maxFileBytes), hash: new Sha256() });
+      } catch (e) {
+        if (e?.code === "TooLarge") throw new DeckError(400, `${name} is larger than announced or than ${INPUT_LIMITS.maxFileBytes / 1024 / 1024} MB.`);
+        if (e?.code === "AccessDenied") throw new DeckError(409, "Your Burstdeck stack is older than input files: update it in CloudFormation with the current template.", { stackUpdate: true });
+        throw e;
+      }
+      if (up.bytes !== bytes) throw new DeckError(400, `${name} arrived incomplete (${up.bytes} of ${bytes} bytes). Upload it again.`);
+      // Others may have changed the state meanwhile (a new quote, a rejection): write onto the current one.
+      const s = await this.load();
+      const run = s.runs[runId];
+      if (!run || run.state !== "requested") {
+        await aws.deleteObject(this.ctx, creds, s0.config.region, s0.config.bucket, key).catch(() => {});
+        throw new DeckError(409, "The run is no longer waiting; the file was removed again.");
+      }
+      run.inputsPrefix = prefix;
+      run.inputs = [...(run.inputs || []).filter((f) => f.name !== name), { name, bytes: up.bytes, sha256: up.sha256, key, uploadedAt: this.ctx.now().toISOString() }];
+      run.terms = approvalTerms(run);
+      event(run, this.ctx.now().toISOString(), "input", `File ${name} (${fmtBytes(up.bytes)}) placed in your bucket for this run.`);
+      await this.save(s);
+      return run;
+    } finally {
+      this.uploading = null;
+    }
+  }
+
+  async removeInput(runId, name) {
+    const s = await this.load();
+    const run = s.runs[runId];
+    if (!run) throw new DeckError(404, "No such run.");
+    if (run.state !== "requested") throw new DeckError(409, "Files can only be removed while the run waits for approval.");
+    const f = (run.inputs || []).find((x) => x.name === name);
+    if (!f) throw new DeckError(404, `No file ${validInputName(name) ? name : ""} in this run.`);
+    const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type, region: run.region });
+    await aws.deleteObject(this.ctx, creds, s.config.region, s.config.bucket, f.key);
+    run.inputs = run.inputs.filter((x) => x.name !== name);
+    run.terms = approvalTerms(run);
+    event(run, this.ctx.now().toISOString(), "input", `File ${name} removed.`);
+    await this.save(s);
+    return run;
+  }
+
   async reject(runId) {
     const s = await this.load();
     const run = s.runs[runId];
@@ -423,6 +486,13 @@ export class Deck {
     const now = this.ctx.now();
     if (now.getTime() - Date.parse(run.quotedAt) > QUOTE_VALID_MS) throw new DeckError(409, "The price is older than 10 minutes. Get a new quote first.", { requote: true });
     if (run.recipe?.private && !validToken(githubToken)) throw new DeckError(400, "This job comes from a private repository: a GitHub token is needed to fetch its code.", { needsToken: true });
+    if (this.uploading === runId) throw new DeckError(409, "A file is still uploading. Approve when it is done.");
+    if (run.inputs?.length) {
+      const stale = run.inputs.find((f) => inputStale(f, now.getTime()));
+      if (stale) throw new DeckError(409, `${stale.name} was uploaded more than ${INPUT_LIMITS.staleHours} hours ago and may be deleted before the server fetches it. Remove it and upload it again.`, { staleInput: stale.name });
+      const need = diskNeededGiB(run.inputs);
+      if (need > run.diskGiB) throw new DeckError(409, `Code and files need a disk of at least ${need} GB; this job has ${run.diskGiB} GB. Set a larger disk in the job and get a new price.`);
+    }
 
     // From here on the run is taken: a second tap finds "launching" and stops above.
     run.state = "launching";
@@ -449,10 +519,24 @@ export class Deck {
         }
         event(run, this.ctx.now().toISOString(), "code", `Private code at ${run.recipe.commit.slice(0, 7)} (${(run.code.bytes / 1024 / 1024).toFixed(1)} MB) placed in your bucket for this run.`);
       }
+      if (run.inputs?.length) {
+        // Every file still there with its size; then the list itself into the bucket, so the start data stay small.
+        // One listing of this run's prefix, not one request per file: a start must stay within 50 subrequests.
+        const sizes = await aws.listSizes(this.ctx, creds, s.config.region, s.config.bucket, `${run.inputsPrefix}/`);
+        for (const f of run.inputs) {
+          if (sizes.get(f.key) !== f.bytes) throw new RepoError(`Input file ${f.name} is no longer in your bucket. Remove it and upload it again.`);
+        }
+        const manifest = new TextEncoder().encode(JSON.stringify({ files: run.inputs.map(({ name, bytes, sha256, key }) => ({ name, bytes, sha256, key })) }));
+        // A leading dot: user files may not start with one, so the list can never overwrite one of them.
+        const key = `${run.inputsPrefix}/.manifest.json`;
+        await aws.putSmallObject(this.ctx, creds, s.config.region, s.config.bucket, key, manifest);
+        run.inputsManifest = { key, sha256: new Sha256().update(manifest).hex() };
+      }
       const image = await aws.ubuntuImage(this.ctx, creds, region, getType(run.type).arch);
       // Results always go to the bucket in the stack's home region, wherever the server runs.
-      const userData = renderUserData({ recipe: run.recipe, runId: run.id, bucket: s.config.bucket, region: s.config.region, code: run.code });
-      const params = (dryRun) => aws.runInstancesParams({ run, imageId: image, userData, profile: s.config.profile, securityGroup: run.securityGroup, dryRun });
+      const userData = renderUserData({ recipe: run.recipe, runId: run.id, bucket: s.config.bucket, region: s.config.region, code: run.code, inputs: run.inputsManifest });
+      const packed = await aws.packUserData(userData);
+      const params = (dryRun) => aws.runInstancesParams({ run, imageId: image, userData: packed, profile: s.config.profile, securityGroup: run.securityGroup, dryRun });
       // Pitfall 11: ask AWS first whether the start would work, so a missing right shows up now and not later.
       try {
         await aws.runInstances(this.ctx, creds, region, params(true));
@@ -654,7 +738,7 @@ export class Deck {
         const creds = await this.credsFor(s.config, "start", { run: run.id, type: run.type, region: r });
         const image = await aws.ubuntuImage(this.ctx, creds, r, "x86_64");
         try {
-          await aws.runInstances(this.ctx, creds, r, aws.runInstancesParams({ run, imageId: image, userData: "#!/bin/bash\nshutdown -h now\n", profile: s.config.profile, securityGroup, dryRun: true }));
+          await aws.runInstances(this.ctx, creds, r, aws.runInstancesParams({ run, imageId: image, userData: await aws.packUserData("#!/bin/bash\nshutdown -h now\n"), profile: s.config.profile, securityGroup, dryRun: true }));
           return "dry run started a server: this must not happen";
         } catch (e) {
           if (e.code === "DryRunOperation") return "A start would succeed (tested as a dry run, nothing was started).";
@@ -677,6 +761,13 @@ export class Deck {
         resourceArns: [`arn:aws:s3:::${s.config.bucket}/code/check0000-${"0".repeat(32)}.tar.gz`],
         contextEntries: [{ key: "aws:PrincipalTag/run", value: "check0000" }] });
       return res[0]?.decision === "allowed" || "Missing. Only needed for private repositories: update the stack in CloudFormation with the current template.";
+    });
+    await step(add, "input-files", async () => {
+      // Stacks from before input files lack the right to put a run's files into the bucket.
+      const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["s3:PutObject", "s3:DeleteObject"],
+        resourceArns: [`arn:aws:s3:::${s.config.bucket}/inputs/check0000-${"0".repeat(32)}/data.csv`],
+        contextEntries: [{ key: "aws:PrincipalTag/run", value: "check0000" }] });
+      return res.every((r) => r.decision === "allowed") || "Missing. Only needed for input files: update the stack in CloudFormation with the current template.";
     });
     await step(add, "start-role-is-narrow", async () => {
       const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["ec2:TerminateInstances", "iam:CreateUser", "ec2:AuthorizeSecurityGroupIngress", "s3:GetObject"] });
@@ -711,3 +802,15 @@ function event(run, at, state, note) {
   run.events = [...(run.events || []), { at, state, note }].slice(-30);
 }
 const fmtCents = (c) => `$${(c / 100).toFixed(2)}`;
+
+const randomHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const fmtBytes = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+/** One problem with planned input files, in words that name the file and the limit. */
+function inputProblem(p) {
+  if (p.problem === "name") return `"${p.name}" is not a usable file name: letters, digits, . _ - only, no folder. For example: ${p.suggest}`;
+  if (p.problem === "fileTooLarge") return `${p.name} has ${fmtBytes(p.bytes)}. At most ${INPUT_LIMITS.maxFileBytes / 1024 / 1024} MB per file.`;
+  if (p.problem === "empty") return `${p.name} is empty.`;
+  if (p.problem === "tooMany") return `That would be ${p.count} files. At most ${INPUT_LIMITS.maxFiles} per run.`;
+  return `That would be ${fmtBytes(p.bytes)} together. At most ${INPUT_LIMITS.maxTotalBytes / 1024 ** 3} GB per run.`;
+}

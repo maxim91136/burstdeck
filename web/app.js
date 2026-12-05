@@ -6,6 +6,7 @@ import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
 import * as L from "./logic.js";
+import { INPUT_LIMITS, checkInputs, diskNeededGiB, inputStale, isPacked } from "./inputs.generated.js";
 import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -257,7 +258,8 @@ function ticket(r) {
   const q = r.quote;
   const stale = Date.parse(state.now) - Date.parse(r.quotedAt) > 10 * 60_000;
   const needsToken = r.recipe?.private && !githubToken;
-  const locked = stale || r.syncing || needsToken; // no approval while the panel has not confirmed what is shown
+  const uploading = uploads.get(r.id)?.active;
+  const locked = stale || r.syncing || needsToken || uploading; // no approval while the panel has not confirmed what is shown
   return `
   <div class="ticket" data-id="${r.id}">
     <div class="ticket-head"><h3 class="ticket-name">${esc(r.recipeName)}${sampleTag(r)}</h3></div>
@@ -273,10 +275,11 @@ function ticket(r) {
           <button class="cover" data-act="arm" aria-label="${T.liftCover}" ${locked ? "disabled" : ""}><span class="hinge"></span><span class="cover-tab">${T.liftCover}</span></button>
           <span class="bezel"><button class="redbutton" data-id="${r.id}" aria-label="${T.holdLabel}" tabindex="-1" aria-hidden="true" ${locked ? "disabled" : ""}><span class="dome"></span></button></span>
         </div>
-        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : needsToken ? T.tokenFirst : T.liftToApprove}</p>
+        <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : needsToken ? T.tokenFirst : uploading ? T.inputsWait : T.liftToApprove}</p>
       </div>
     </div>
     ${r.recipe?.private ? `<div class="ticket-token">${needsToken ? `<p>${T.privateTicket}</p>` : ""}${tokenBox(r.id)}</div>` : ""}
+    ${inputsBox(r)}
     ${regionPick(r)}
     ${marketPick(r)}
     <p class="ticket-machine">${esc(T.machineLine(machine(r), time(q.asOf), ago(r.requestedAt)))}</p>
@@ -291,6 +294,103 @@ function ticket(r) {
     </details>
     <p class="ticket-actions"><button class="reject" data-act="reject" data-id="${r.id}">${T.reject}</button></p>
   </div>`;
+}
+
+// ---------- input files ----------
+// Per run: the files waiting to go up, the one going up now, and what went wrong. Files go one after the other:
+// the panel holds one 16 MB part at a time, and a Durable Object has 128 MB.
+const uploads = new Map();
+const fmtSize = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+function inputsBox(r) {
+  const u = uploads.get(r.id) || {};
+  const list = r.inputs || [];
+  const now = Date.parse(state.now);
+  const need = list.length ? diskNeededGiB(list) : 0;
+  const rows = list.map((f) => {
+    const old = inputStale(f, now);
+    return `<li class="${old ? "in-stale" : ""}"><span class="in-name">${esc(f.name)}</span><span class="in-size">${fmtSize(f.bytes)}</span>
+      <span class="in-sum" title="SHA-256 ${esc(f.sha256)}">${esc(f.sha256.slice(0, 8))}</span>${old ? `<span class="in-old">${T.inputsStale}</span>` : ""}
+      <button type="button" class="key" data-act="rm-input" data-id="${r.id}" data-name="${esc(f.name)}" ${u.active ? "disabled" : ""} aria-label="${esc(T.inputsRemoveLabel(f.name))}">${T.inputsRemove}</button></li>`;
+  }).join("");
+  const going = (u.queue || []).map((q, i) => `<li class="in-going"><span class="in-name">${esc(q.name)}</span><span class="in-size">${fmtSize(q.file.size)}</span>
+      <span class="in-progress" id="${i === 0 && u.active ? `inprog-${r.id}` : ""}">${i === 0 && u.active ? `${u.pct ?? 0} %` : T.inputsQueued}</span></li>`).join("");
+  return `<div class="ticket-inputs">
+    <h4>${T.inputsTitle}</h4>
+    <ul class="in-hints">${T.inputsHints.map((h) => `<li>${esc(h)}</li>`).join("")}${list.some((f) => isPacked(f.name)) ? `<li>${esc(T.inputsPacked)}</li>` : ""}${preview ? `<li>${esc(T.inputsDemo)}</li>` : ""}</ul>
+    ${rows || going ? `<ul class="in-list">${rows}${going}</ul>` : ""}
+    ${need > r.diskGiB ? `<p class="in-error" role="alert">${esc(T.inputsDisk(need, r.diskGiB))}</p>` : ""}
+    ${(u.errors || []).length ? `<ul class="in-error" role="alert">${u.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+    <label class="key light in-choose ${u.active ? "is-off" : ""}"><input type="file" multiple class="in-file" data-id="${r.id}" ${u.active ? "disabled" : ""}>${T.inputsChoose}</label>
+  </div>`;
+}
+
+/** Words for one problem the limits found, naming the file and the limit. */
+function inputProblemText(p) {
+  if (p.problem === "name") return T.inputsBadName(p.name, p.suggest);
+  if (p.problem === "fileTooLarge") return T.inputsTooLarge(p.name, fmtSize(p.bytes));
+  if (p.problem === "empty") return T.inputsEmpty(p.name);
+  if (p.problem === "tooMany") return T.inputsTooMany(p.count);
+  return T.inputsTotal(fmtSize(p.bytes));
+}
+
+async function addInputs(runId, files) {
+  const run = state.runs.find((x) => x.id === runId);
+  if (!run || uploads.get(runId)?.active) return;
+  const incoming = files.map((file) => ({ name: file.name, bytes: file.size, file }));
+  const problems = checkInputs(run.inputs, incoming);
+  if (problems.length) {
+    // Nothing goes up when anything is off: the person fixes it and chooses again.
+    uploads.set(runId, { errors: problems.map(inputProblemText) });
+    render();
+    return;
+  }
+  const u = { active: true, queue: incoming, errors: [], pct: 0 };
+  uploads.set(runId, u);
+  render();
+  let done = 0;
+  while (u.queue.length) {
+    const q = u.queue[0];
+    u.pct = 0;
+    try {
+      if (preview) await demoInput(runId, q.file);
+      else await putInput(runId, q.file, (pct) => { u.pct = pct; const el = document.getElementById(`inprog-${runId}`); if (el) el.textContent = `${pct} %`; });
+      done++;
+    } catch (e) {
+      u.errors.push(`${q.name}: ${e.message}`);
+      if (e.data?.stackUpdate) { u.queue.length = 0; break; } // every further file would fail the same way
+    }
+    u.queue.shift();
+    render();
+  }
+  u.active = false;
+  if (done) toast(T.inputsDone(done));
+  await refresh(); // the panel changed the terms with each file; the page shows the new ones before anything is approved
+}
+
+/** One file, raw bytes, with progress. fetch() cannot report upload progress, so this uses XMLHttpRequest. */
+function putInput(runId, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", `/api/runs/${runId}/inputs/${encodeURIComponent(file.name)}`);
+    x.setRequestHeader("content-type", "application/octet-stream");
+    x.setRequestHeader("x-burstdeck", "1");
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.floor((e.loaded / e.total) * 100)); };
+    x.onload = () => {
+      let data = {};
+      try { data = JSON.parse(x.responseText); } catch { /* not JSON: the status says enough */ }
+      if (x.status >= 200 && x.status < 300) resolve(data);
+      else reject(Object.assign(new Error(data.error || T.panelAnswered(x.status)), { data }));
+    };
+    x.onerror = () => reject(new Error(T.inputsNetwork));
+    x.send(file);
+  });
+}
+
+/** Showcase: name, size and checksum, read in the browser. Nothing leaves the machine. */
+async function demoInput(runId, file) {
+  const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return api(`runs/${runId}/inputs`, { name: file.name, bytes: file.size, sha256: sum });
 }
 
 /** Normal or Spot: both prices side by side, one tap switches. */
@@ -723,6 +823,21 @@ main.addEventListener("click", async (e) => {
     if (!field.value.trim()) { toast(T.tokenEmpty, "fault"); field.focus(); return; }
     readDraft(); render(); toast(T.tokenTaken); return;
   }
+  if (b.dataset.act === "rm-input") {
+    const id = b.dataset.id, name = b.dataset.name;
+    b.disabled = true;
+    try {
+      if (preview) await api(`runs/${id}/inputs`, { name, remove: true });
+      else {
+        const r = await fetch(`/api/runs/${id}/inputs/${encodeURIComponent(name)}`, { method: "DELETE", headers: { "x-burstdeck": "1" } });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || T.panelAnswered(r.status));
+      }
+      uploads.delete(id);
+      toast(T.inputsRemoved(name));
+    } catch (e) { toast(e.message, "fault"); }
+    await refresh();
+    return;
+  }
   if (b.dataset.act === "forget-token") { githubToken = ""; render(); toast(T.tokenForgotten); main.querySelector("input.token-in")?.focus({ preventScroll: true }); return; }
   if (b.dataset.act === "lang") { lang = b.dataset.lang; T = texts(lang); saveLang(lang); render(); return; }
   if (b.dataset.act === "skin") {
@@ -961,7 +1076,10 @@ function previewApi(path, body) {
 if (preview) $("#preview-note").hidden = false;
 wide.addEventListener("change", () => { open.clear(); if (state) render(); });
 // A choice in the recipe form that changes what the form says (model, Spot) redraws it at once.
-main.addEventListener("change", (e) => { if (e.target.id === "rf-type") { readDraft(); render(); } });
+main.addEventListener("change", (e) => {
+  if (e.target.id === "rf-type") { readDraft(); render(); }
+  if (e.target.classList?.contains("in-file") && e.target.files?.length) addInputs(e.target.dataset.id, [...e.target.files]);
+});
 // Enter in a token field takes the token, like the button next to it.
 main.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.classList?.contains("token-in")) { e.preventDefault(); e.target.parentElement.querySelector("[data-act=use-token]")?.click(); }

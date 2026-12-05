@@ -33,12 +33,16 @@ Tick *Private repository on GitHub* and paste a fine-grained token with read acc
 
 Set up before this feature? Update your stack in CloudFormation with the current template; the setup check tells you under *Private code*.
 
+## Input files
+
+Data your script needs but that does not belong in Git: upload it in the ticket before you approve. On the server it is in `inputs/`, read-only, checked file by file against the checksums you approved. At most 100 MB per file, 20 files, 1 GB per run; deleted from your bucket after 3 days. Details: [INSTALL.md → Input files](INSTALL.md#input-files).
+
 ## Limits
 
 - AWS only, no GPUs, no servers that run all the time.
 - Your AWS account needs the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. Credits for new customers stay after upgrading.
 - New AWS accounts start with small vCPU quotas; the panel tells you before a start and links where to ask for more.
-- No secrets for your scripts and no uploaded input files yet.
+- Input files up to 100 MB each; larger data is downloaded by your script. No secrets for your scripts yet.
 
 A project by Dreier Labs. Contact: kontakt@burstdeck.dev
 

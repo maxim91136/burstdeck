@@ -57,6 +57,17 @@ export async function handle(request, env, { deck, access = checkAccess, accessO
     if (request.headers.get("x-burstdeck") !== "1") return json({ error: "Missing panel header." }, 403);
     const origin = request.headers.get("origin");
     if (origin && env.PANEL_URL && !panelOrigins(env).includes(origin)) return json({ error: "Wrong origin." }, 403);
+    // Input files: the raw bytes of one file, streamed through to the bucket; the name in the path.
+    const up = p.match(/^\/api\/runs\/([a-z0-9]+)\/inputs\/([A-Za-z0-9._%-]+)$/);
+    let upName = "";
+    try { upName = up ? decodeURIComponent(up[2]) : ""; } catch { return json({ error: "Invalid file name." }, 400); }
+    if (up && request.method === "PUT") {
+      if ((request.headers.get("content-type") || "").split(";")[0] !== "application/octet-stream") return json({ error: "Send the file as application/octet-stream." }, 415);
+      const bytes = Number(request.headers.get("content-length"));
+      if (!Number.isSafeInteger(bytes) || bytes <= 0 || !request.body) return json({ error: "The file size is missing." }, 411);
+      return answer(await deck.invoke("uploadInput", up[1], upName, bytes, request.body));
+    }
+    if (up && request.method === "DELETE") return answer(await deck.invoke("removeInput", up[1], upName));
     if ((request.headers.get("content-type") || "").split(";")[0] !== "application/json") return json({ error: "Send JSON." }, 415);
   }
 
@@ -81,7 +92,7 @@ function answer(r, headers = {}) {
 }
 
 /** Wraps a Deck so every call returns a plain result (errors do not survive Durable Object RPC intact). */
-export const ALLOWED = new Set(["discovery", "jwks", ...ROUTES.map((r) => r[2]), "reconcile"]);
+export const ALLOWED = new Set(["discovery", "jwks", ...ROUTES.map((r) => r[2]), "reconcile", "uploadInput", "removeInput"]);
 export async function invoke(deckInstance, method, args) {
   if (!ALLOWED.has(method)) return { ok: false, status: 404, message: "Unknown action." };
   try {

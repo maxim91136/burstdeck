@@ -67,7 +67,8 @@ export class Demo {
     s.recipes = [...s.recipes, ...this.recipes];
     const runs = [...this.tickets, ...s.runs]
       .filter((r) => !this.removed.has(r.id))
-      .map((r) => this.started.get(r.id) || r);
+      .map((r) => this.started.get(r.id) || r)
+      .map((r) => (this.inputs?.has(r.id) ? { ...r, inputs: this.inputs.get(r.id) } : r));
     s.runs = runs;
     return s;
   }
@@ -98,6 +99,14 @@ export class Demo {
       const r = { ...body, sample: true };
       this.recipes = [...this.recipes.filter((x) => x.id !== r.id), r];
       return r;
+    }
+    // Input files in the showcase: only name, size and checksum, read in the browser. Nothing is sent anywhere.
+    const f = path.match(/^runs\/([^/]+)\/inputs$/);
+    if (f) {
+      this.inputs ||= new Map();
+      const list = (this.inputs.get(f[1]) || []).filter((x) => x.name !== body.name);
+      this.inputs.set(f[1], body.remove ? list : [...list, { name: body.name, bytes: body.bytes, sha256: body.sha256, uploadedAt: this.now().toISOString() }]);
+      return {};
     }
     const m = path.match(/^runs\/([^/]+)\/(approve|reject|requote|result|stop)$/);
     if (!m) return {};

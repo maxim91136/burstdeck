@@ -44,6 +44,8 @@ WORKDIR=$(spec workdir)
 PROGRESS=$(spec progressFile)
 CODE_KEY=$(spec codeKey)       # private code: the archive the panel put into the bucket for this run only
 CODE_SHA256=$(spec codeSha256) # and its checksum
+INPUTS_KEY=$(spec inputsKey)       # input files: the list (manifest) the panel put next to them in the bucket
+INPUTS_SHA256=$(spec inputsSha256) # and the checksum of that list
 spec setup > setup.sh
 spec run > run.sh
 spec outputs > outputs.txt
@@ -69,7 +71,7 @@ print(json.dumps({"runId": a[0], "phase": a[1], "exitCode": int(a[2]) if a[2] el
 save() {
   # Results first, then status: the panel never shows "done" before the results are there.
   if [ -d "repo/$WORKDIR" ] && [ -s outputs.txt ]; then
-    ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" "$HOME_DIR/.run-started" > "$HOME_DIR/files.txt" <<'PY'
+    ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" "$HOME_DIR/.run-started" "$INPUTS_KEY" > "$HOME_DIR/files.txt" <<'PY'
 import glob, os, sys
 seen = set()
 def add(p):
@@ -81,7 +83,8 @@ for pattern in open(sys.argv[1]).read().split("\n"):
         # "**" alone means: everything the job created or changed (newer than its start), .git left out.
         if since is None: continue
         for root, dirs, files in os.walk("."):
-            dirs[:] = [d for d in dirs if d != ".git"]
+            # Uploaded input files are not results: they are already in your bucket.
+            dirs[:] = [d for d in dirs if d != ".git" and not (root == "." and d == "inputs" and sys.argv[3])]
             for f in files:
                 p = os.path.normpath(os.path.join(root, f))
                 if not os.path.islink(p) and os.path.getmtime(p) > since: add(p)
@@ -123,7 +126,7 @@ save
 # The job user: no sudo, and no route to the metadata service (so no AWS credentials).
 id runner > /dev/null 2>&1 || useradd --create-home --shell /bin/bash runner
 iptables -A OUTPUT -m owner --uid-owner runner -d 169.254.169.254 -j REJECT || finish failed "" "could not isolate the job from instance credentials"
-as_runner() { runuser -u runner -- env -i HOME="$RUNNER_HOME" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 BURSTDECK_COMMIT="$COMMIT" bash -c "$1"; }
+as_runner() { runuser -u runner -- env -i HOME="$RUNNER_HOME" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 BURSTDECK_COMMIT="$COMMIT" ${BURSTDECK_INPUTS:+BURSTDECK_INPUTS="$BURSTDECK_INPUTS"} bash -c "$1"; }
 export BURSTDECK_COMMIT="$COMMIT" # the approved version, for scripts (an archive of private code has no .git)
 
 # --- code at exactly the approved commit ------------------------------------------------------------
@@ -146,6 +149,9 @@ else
   [ "$(git -C repo rev-parse HEAD)" = "$COMMIT" ] || finish failed "" "checked-out commit differs from the approved one"
 fi
 [ -d "repo/$WORKDIR" ] || finish failed "" "workdir does not exist at this commit"
+if [ -n "$INPUTS_KEY" ] && { [ -e "repo/$WORKDIR/inputs" ] || [ -L "repo/$WORKDIR/inputs" ]; }; then
+  finish failed "" "the repository already has something called inputs; rename it, uploaded files go there"
+fi
 chown -R runner:runner repo
 
 # --- setup (root, may install packages) --------------------------------------------------------------
@@ -153,6 +159,30 @@ if [ -s setup.sh ]; then
   PHASE=setup; save
   ( cd "repo/$WORKDIR" && bash "$HOME_DIR/setup.sh" ) || finish failed "" "setup command failed"
   chown -R runner:runner repo
+fi
+
+# --- input files (after setup, so nothing hands them to the job user) --------------------------------
+if [ -n "$INPUTS_KEY" ]; then
+  PHASE=inputs; save
+  $AWS s3 cp "s3://$BUCKET/$INPUTS_KEY" inputs.json --region "$REGION" --only-show-errors || finish failed "" "could not fetch the list of input files"
+  [ "$(sha256sum inputs.json | cut -d' ' -f1)" = "$INPUTS_SHA256" ] || finish failed "" "the list of input files does not match its checksum"
+  IN="repo/$WORKDIR/inputs"
+  # -L as well: a dangling link is not -e, and mkdir must never follow one.
+  { [ -e "$IN" ] || [ -L "$IN" ]; } && finish failed "" "setup created something called inputs; uploaded files go there"
+  mkdir "$IN"
+  # name, key, checksum per line; names were checked by the panel and are checked again here.
+  python3 -c 'import json,re,sys
+for f in json.load(open(sys.argv[1]))["files"]:
+    assert re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}", f["name"]) and ".." not in f["name"]
+    assert re.fullmatch(r"inputs/[a-z0-9]{8,40}-[0-9a-f]{32}/[A-Za-z0-9._-]+", f["key"]) and re.fullmatch(r"[0-9a-f]{64}", f["sha256"])
+    print(f["name"], f["key"], f["sha256"])' inputs.json > inputs.txt || finish failed "" "the list of input files is not valid"
+  while read -r name key sum; do
+    $AWS s3 cp "s3://$BUCKET/$key" "$IN/$name" --region "$REGION" --only-show-errors || finish failed "" "could not fetch input file $name"
+    [ "$(sha256sum "$IN/$name" | cut -d' ' -f1)" = "$sum" ] || finish failed "" "input file $name does not match its checksum"
+  done < inputs.txt
+  # Readable for the job, not changeable: owner root, group runner, no write for anyone but root.
+  chown -R root:runner "$IN" && chmod 0550 "$IN" && chmod 0440 "$IN"/* || finish failed "" "could not protect the input files"
+  BURSTDECK_INPUTS="$(cd "$IN" && pwd)"; export BURSTDECK_INPUTS
 fi
 
 # --- the job ----------------------------------------------------------------------------------------

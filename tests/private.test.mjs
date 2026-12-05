@@ -180,3 +180,25 @@ test("setup check: says when the stack is older than private code", async () => 
   c = await deck.setupCheck();
   assert.match(c.checks.find((x) => x.id === "private-code").detail, /Only needed for private repositories/);
 });
+
+test("setup check: says when the stack is older than input files", async () => {
+  const { deck, aws } = await privateDeck();
+  let c = await deck.setupCheck();
+  assert.equal(c.checks.find((x) => x.id === "input-files").ok, true, JSON.stringify(c.checks));
+  const policiesOf = aws.policiesOf.bind(aws);
+  aws.policiesOf = (s) => policiesOf(s).map((p) => ({ ...p, Statement: p.Statement.filter((st) => st.Sid !== "InputsOfThisRunOnly") }));
+  c = await deck.setupCheck();
+  assert.match(c.checks.find((x) => x.id === "input-files").detail, /Only needed for input files/);
+});
+
+test("upload: one chunk larger than several parts is split correctly", async () => {
+  const { aws, ctx, creds } = s3Fake();
+  const big = Uint8Array.from({ length: 100 }, (_, i) => (i * 13) & 255);
+  const r = await uploadArchive(ctx, creds, "eu-north-1", "bd-results", "code/run1-d.tar.gz", stream(big, 100), { maxBytes: 1000, hash: new Sha256(), partBytes: 32 });
+  assert.deepEqual([...aws.s3.get("bd-results/code/run1-d.tar.gz")], [...big]);
+  assert.equal(r.sha256, sha(big));
+  const exact = new Uint8Array(64).fill(5); // exactly two parts, nothing after
+  aws.calls.length = 0;
+  await uploadArchive(ctx, creds, "eu-north-1", "bd-results", "code/run1-e.tar.gz", stream(exact, 64), { maxBytes: 1000, hash: new Sha256(), partBytes: 32 });
+  assert.deepEqual([...aws.s3.get("bd-results/code/run1-e.tar.gz")], [...exact]);
+});

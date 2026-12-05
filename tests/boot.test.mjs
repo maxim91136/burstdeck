@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import { packUserData } from "../src/worker/aws.js";
 // Runs the real server/boot.sh in a sandbox: every system command (shutdown, aws, iptables, …) is a stub that
 // records its call, Git is real against a local repository, and "S3" is a folder.
 import { test } from "node:test";
@@ -34,7 +37,7 @@ case "$last" in
 esac`,
 };
 
-function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privateCode = null }) {
+function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privateCode = null, inputs = null, manifestSha = null, linkInputs = false }) {
   const dir = mkdtempSync(join(tmpdir(), "bd-boot-"));
   const bin = join(dir, "bin"); mkdirSync(bin);
   for (const [name, body] of Object.entries(STUBS)) {
@@ -45,6 +48,7 @@ function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privat
   const git = (...a) => execFileSync("git", ["-C", src, ...a], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } }).toString().trim();
   git("init", "-q");
   for (const [p, c] of Object.entries(files)) { mkdirSync(join(src, p, ".."), { recursive: true }); writeFileSync(join(src, p), c); }
+  if (linkInputs) execFileSync("ln", ["-s", "/nonexistent/target", join(src, "inputs")]); // a dangling link, not -e
   git("add", "-A"); git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "x");
   const commit = git("rev-parse", "HEAD");
   const gitconfig = join(dir, "gitconfig");
@@ -64,7 +68,21 @@ function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privat
     code = { key, sha256: privateCode.sha256 || sha };
     Object.assign(recipe, { repo: "https://github.com/you/secret-sim", private: true });
   }
-  writeFileSync(script, renderUserData({ recipe, runId: "run0001abc", bucket: "bd-results", region: "eu-north-1", code }));
+  let inputsRef;
+  if (inputs) {
+    // Like the panel: each file under this run's prefix, then the list with name, size and checksum.
+    const prefix = `inputs/run0001abc-${"d".repeat(32)}`;
+    mkdirSync(join(dir, "s3/bd-results", prefix), { recursive: true });
+    const list = Object.entries(inputs).map(([name, content]) => {
+      const key = `${prefix}/${name}`;
+      writeFileSync(join(dir, "s3/bd-results", key), content);
+      return { name, bytes: Buffer.byteLength(content), sha256: createHash("sha256").update(content).digest("hex"), key };
+    });
+    const manifest = JSON.stringify({ files: list });
+    writeFileSync(join(dir, "s3/bd-results", prefix, ".manifest.json"), manifest);
+    inputsRef = { key: `${prefix}/.manifest.json`, sha256: manifestSha || createHash("sha256").update(manifest).digest("hex") };
+  }
+  writeFileSync(script, renderUserData({ recipe, runId: "run0001abc", bucket: "bd-results", region: "eu-north-1", code, inputs: inputsRef }));
   const r = spawnSync("bash", [script], {
     timeout,
     env: {
@@ -163,10 +181,14 @@ test("user data refuses a template where the hard limit is not first", () => {
   assert.throws(() => renderUserData({ recipe: { ...recipe, commit: "main" }, runId: "run0001abc", bucket: "b-1x", region: "eu-north-1" }), /recipe/);
 });
 
-test("user data stays under 16 KB even with the longest allowed commands", () => {
+test("user data stays under 16 KB even with the longest allowed commands", async () => {
   const recipe = { ...RECIPE_EXAMPLE, setup: "s".repeat(2000), run: "r".repeat(2000), outputs: Array(20).fill("a/".repeat(60) + "x") };
-  const u = renderUserData({ recipe, runId: "run0001abc", bucket: "b-1x", region: "eu-north-1" });
-  assert.ok(u.length <= 16 * 1024, String(u.length));
+  const u = renderUserData({ recipe, runId: "run0001abc", bucket: "b-1x", region: "eu-north-1",
+    code: { key: `code/run0001abc-${"0".repeat(32)}.tar.gz`, sha256: "f".repeat(64) }, inputs: { key: `inputs/run0001abc-${"0".repeat(32)}/.manifest.json`, sha256: "e".repeat(64) } });
+  // EC2 counts the bytes it receives: gzip-compressed (cloud-init unpacks them).
+  const packed = Buffer.from(await packUserData(u), "base64");
+  assert.ok(packed.length <= 12 * 1024, `compressed ${packed.length} bytes: keep room below 16 KB`);
+  assert.equal(gunzipSync(packed).toString(), u, "unpacks to exactly the script");
   assert.ok(!u.includes("__SPEC__") && !u.includes("__MINUTES__"));
 });
 
@@ -202,4 +224,42 @@ test("private code: a wrong checksum stops before anything runs", () => {
   assert.match(s.status.detail, /does not match its checksum/);
   assert.ok(s.calls.some((c) => c.startsWith("shutdown -h now")));
   assert.equal(existsSync(join(s.dir, "home/repo/ran")), false, "the job never ran");
+});
+
+test("input files: fetched by the manifest, checked, read-only for the job, not saved again as results", () => {
+  const s = sandbox({
+    files: { "job.sh": 'mkdir -p results\ncat inputs/a.csv > results/copy.csv\nls inputs > results/list.txt\necho "$BURSTDECK_INPUTS" > results/where.txt\n( echo x >> inputs/a.csv ) 2>/dev/null && echo writable > results/write.txt\ntrue\n' },
+    recipe: { run: "bash job.sh", outputs: ["**"] },
+    inputs: { "a.csv": "1,2,3\n", "b.bin": "zz" },
+  });
+  assert.equal(s.status.phase, "done", s.log);
+  assert.ok(s.calls.some((c) => c.startsWith(`aws s3 cp s3://bd-results/inputs/run0001abc-${"d".repeat(32)}/.manifest.json inputs.json`)));
+  const out = join(s.dir, "x"); mkdirSync(out);
+  execFileSync("tar", ["-xzf", s.results, "-C", out]);
+  assert.equal(readFileSync(join(out, "results/copy.csv"), "utf8"), "1,2,3\n");
+  assert.equal(readFileSync(join(out, "results/list.txt"), "utf8"), "a.csv\nb.bin\n");
+  assert.match(readFileSync(join(out, "results/where.txt"), "utf8"), /repo\/\.\/inputs\n$|repo\/inputs\n$/);
+  if (process.getuid?.() !== 0) assert.equal(existsSync(join(out, "results/write.txt")), false, "the job cannot change an input file");
+  assert.equal(existsSync(join(out, "inputs/a.csv")), false, "inputs are not results");
+});
+
+test("input files: a wrong checksum or an inputs/ folder in the repository stops before the job runs", () => {
+  const bad = sandbox({ files: { "job.sh": "touch ran\n" }, recipe: { run: "bash job.sh" }, inputs: { "a.csv": "1" }, manifestSha: "0".repeat(64) });
+  assert.equal(bad.status.phase, "failed", bad.log);
+  assert.match(bad.status.detail, /list of input files does not match its checksum/);
+  const clash = sandbox({ files: { "job.sh": "touch ran\n", "inputs/old.txt": "x" }, recipe: { run: "bash job.sh" }, inputs: { "a.csv": "1" } });
+  assert.equal(clash.status.phase, "failed", clash.log);
+  assert.match(clash.status.detail, /already has something called inputs/);
+});
+
+test("input files: a link called inputs in the repository also stops the run, and mkdir never follows it", () => {
+  const s = sandbox({ files: { "job.sh": "true\n" }, recipe: { run: "bash job.sh" }, inputs: { "a.csv": "1" }, linkInputs: true });
+  assert.equal(s.status.phase, "failed", s.log);
+  assert.match(s.status.detail, /already has something called inputs/);
+});
+
+test("user data starts with the script header at byte 0, also after packing", async () => {
+  const u = renderUserData({ recipe: RECIPE_EXAMPLE, runId: "run0001abc", bucket: "b-1x", region: "eu-north-1" });
+  assert.ok(u.startsWith("#!/bin/bash\n"), JSON.stringify(u.slice(0, 20)));
+  assert.ok(gunzipSync(Buffer.from(await packUserData(u), "base64")).subarray(0, 12).equals(Buffer.from("#!/bin/bash\n")), "no BOM, no blank line");
 });

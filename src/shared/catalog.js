@@ -88,5 +88,7 @@ export function rankPerCore(offers) {
 /** A stable fingerprint of what the person approves. Approval is only valid for exactly these values. */
 export function approvalTerms(run) {
   const keys = ["recipeId", "repo", "commit", "type", "market", "region", "hours", "diskGiB", "maxCents", "spotMaxUsdPerHour"];
-  return keys.map((k) => `${k}=${run[k] ?? ""}`).join("\n");
+  // Input files are part of what is approved: name and checksum of each, so a swapped file needs a new look.
+  const inputs = (run.inputs || []).map((f) => `${f.name}:${f.bytes}:${f.sha256}`).join(",");
+  return [...keys.map((k) => `${k}=${run[k] ?? ""}`), ...(inputs ? [`inputs=${inputs}`] : [])].join("\n");
 }

@@ -157,6 +157,12 @@
               "ExpirationInDays": 1
             },
             {
+              "Id": "expire-inputs",
+              "Status": "Enabled",
+              "Prefix": "inputs/",
+              "ExpirationInDays": 3
+            },
+            {
               "Id": "abort-uploads",
               "Status": "Enabled",
               "AbortIncompleteMultipartUpload": {
@@ -246,6 +252,14 @@
                   "Action": "s3:GetObject",
                   "Resource": {
                     "Fn::Sub": "${ResultsBucket.Arn}/code/*"
+                  }
+                },
+                {
+                  "Sid": "ReadInputsByExactName",
+                  "Effect": "Allow",
+                  "Action": "s3:GetObject",
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/inputs/*"
                   }
                 }
               ]
@@ -510,6 +524,34 @@
                   ],
                   "Resource": {
                     "Fn::Sub": "${ResultsBucket.Arn}/code/${!aws:PrincipalTag/run}-*"
+                  }
+                },
+                {
+                  "Sid": "InputsOfThisRunOnly",
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject",
+                    "s3:DeleteObject",
+                    "s3:AbortMultipartUpload"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${ResultsBucket.Arn}/inputs/${!aws:PrincipalTag/run}-*"
+                  }
+                },
+                {
+                  "Sid": "ListInputsOfThisRunOnly",
+                  "Effect": "Allow",
+                  "Action": "s3:ListBucket",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ResultsBucket",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": "inputs/${aws:PrincipalTag/run}-*"
+                    }
                   }
                 }
               ]

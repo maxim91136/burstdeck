@@ -12,6 +12,8 @@ export async function generate() {
   // which EC2 limits to 16 KB. The shebang and every line of code are kept as they are.
   const lean = boot.split("\n").filter((l, i) => i === 0 || !(/^\s*#/.test(l) || /^\s*$/.test(l))).join("\n") + "\n";
   files["src/shared/boot-template.generated.js"] = `${HEADER}// Source: server/boot.sh (comment lines removed)\nexport const BOOT = ${JSON.stringify(lean)};\n`;
+  // The page checks input files against the same limits as the panel, before anything is sent.
+  files["web/inputs.generated.js"] = `${HEADER}// Source: src/shared/inputs.js\n${readFileSync(ROOT + "src/shared/inputs.js", "utf8")}`;
   // The panel's recipe form picks a server from the catalog in the browser.
   const cat = JSON.parse(readFileSync(ROOT + "catalog/types.json", "utf8"));
   files["web/catalog.generated.js"] = `${HEADER}// Source: catalog/types.json\nexport const TYPES = ${JSON.stringify(cat.types)};\nexport const LIMITS = ${JSON.stringify(cat.limits)};\nexport const FAMILY_INFO = ${JSON.stringify(cat.families)};\n`;

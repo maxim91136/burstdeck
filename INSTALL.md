@@ -66,6 +66,21 @@ Open **Your jobs → New job** and tap one of the ready-made examples under *To 
 
 For your own code, start from [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, change `run.py`, and paste its link into **New job**. The repository can be public or private.
 
+## Input files
+
+If your script needs data that does not belong in Git, such as a series of measurements or a model, upload it in the ticket after getting the price: **Input files → Choose files**.
+
+- On the server they are in the folder `inputs/` next to your code. The environment variable `BURSTDECK_INPUTS` points to it.
+- **Limits:** at most 100 MB per file, 20 files, 1 GB together. File names only from letters without accents, digits, `.`, `_` and `-`.
+- **Time:** approve the run within 60 hours. After 3 days AWS deletes the files from your bucket.
+- **Read-only:** your script can read the files but not change them. Copy one first to change it.
+- **Larger?** Download the data in your script, for example from a download address.
+- **Packed?** Leave disk space for unpacking.
+- The approval covers exactly the files in the ticket: name, size and checksum. The server checks every file before your script starts.
+- If your repository already has a folder `inputs/`, the run stops. Rename it.
+
+If you set up Burstdeck before this feature, update the stack in CloudFormation with the current template. The setup check shows this under *Input files*.
+
 ## Private code
 
 If your code is in a private repository on GitHub, tick *Private repository on GitHub* under **New job** and paste a token. To create it:
@@ -81,7 +96,7 @@ Limits: GitHub only, at most 100 MB, no submodules, no Git LFS, no `.git` folder
 
 ## Good to know before you start
 
-- **Code from Git, at a fixed version.** Public from any Git host, private from GitHub (see above). No secrets for your scripts and no uploaded input files yet.
+- **Code from Git, at a fixed version.** Public from any Git host, private from GitHub (see above). Input files up to 100 MB each (see above). No secrets for your scripts yet.
 - **New AWS accounts have small quotas.** Often only a few cores at first. The panel tells you before a start and links the page where you ask AWS for more, which can take hours.
 - **Spot can be taken back.** Spot servers use AWS's unused capacity and are often much cheaper for it, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
 - **No GPUs, no servers that run all the time, AWS only.**
