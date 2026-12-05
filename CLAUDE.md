@@ -1,6 +1,6 @@
 # CLAUDE.md – Burstdeck
 
-Dieses Repo ist vorerst privat und wird später öffentlich. Behandle es schon jetzt wie ein öffentliches: keine Schlüssel, keine Konto-IDs, keine Adressen, nichts Privates, keine internen Inhalte.
+Dieses Repo ist öffentlich. Alles hier kann jeder lesen: keine Schlüssel, keine Konto-IDs, keine Adressen, nichts Privates, keine internen Inhalte.
 
 ## Zu Sitzungsbeginn
 
