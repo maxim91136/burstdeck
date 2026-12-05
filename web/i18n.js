@@ -53,7 +53,7 @@ const TEXT = {
     startTry: "Erst mal ohne eigenes Repository ausprobieren? Unter „Neuer Job“ gibt es fertige Beispiele: π schätzen, Primzahlen zählen, Rechentest mit NumPy.",
     labOff: "keine", madeBy: "Ein Projekt von", contact: "Kontakt", showcaseNote: "Live-Demo mit Beispielzahlen: Hier startet nichts, und es gibt kein echtes Konto. Burstdeck läuft als deine eigene Installation in deinem eigenen AWS-Konto, nur du kommst hinein. Die Anleitung zum Installieren und der Quellcode liegen offen auf GitHub.", installOwn: "Selbst installieren",
     installTitle: "Neu hier? So kommst du zu deinem Burstdeck", installCount: "7 Schritte, ohne Kommandozeile",
-    installTime: "Geschätzte Dauer, wenn du noch gar nichts hast: etwa 1 bis 1½ Stunden. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller.",
+    installTime: "Geschätzte Dauer, wenn du noch gar nichts hast: etwa 1 bis 1½ Stunden. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger. Aus unserer Sicht lohnt sich die Stunde.",
     installIntro: "Für alle, die noch nichts haben. Burstdeck ist kein Dienst, bei dem du dich anmeldest: Du bekommst dein eigenes Pult in deinem eigenen Cloudflare, die Server laufen in deinem eigenen AWS-Konto. Niemand sonst sieht es, auch wir nicht. GitHub und Cloudflare kosten nichts, AWS rechnet direkt mit dir ab.",
     installSteps: [
       { h: "GitHub-Konto anlegen, falls noch nicht vorhanden", p: "Kostenlos, eine E-Mail-Adresse reicht. Dort liegt später dein Pult und dein eigener Code." },
@@ -224,7 +224,7 @@ const TEXT = {
     startTry: "Want to try it without a repository of your own first? “New job” has ready-made examples: Estimate π, Count primes, NumPy speed test.",
     labOff: "none", madeBy: "A project by", contact: "Contact", showcaseNote: "Live demo with sample numbers: nothing starts here, and there is no real account. Burstdeck runs as your own installation in your own AWS account, and only you can get in. The install guide and the source code are open on GitHub.", installOwn: "Install your own",
     installTitle: "New here? How to get your own Burstdeck", installCount: "7 steps, no command line",
-    installTime: "Estimated time if you have nothing yet: about 1 to 1½ hours. There may be waiting on top: AWS sometimes takes a few hours to activate a new account. With existing accounts it goes faster.",
+    installTime: "Estimated time if you have nothing yet: about 1 to 1½ hours. There may be waiting on top: AWS sometimes takes a few hours to activate a new account. With existing accounts it goes faster. You do this once: after that, every run takes a few taps. By hand, with roles, a budget and clean-up, even a single safe run takes much longer. In our view, the hour is worth it.",
     installIntro: "For everyone who has nothing yet. Burstdeck is not a service you sign up for: you get your own panel on your own Cloudflare, and the servers run in your own AWS account. Nobody else can see it, not even us. GitHub and Cloudflare are free, AWS bills you directly.",
     installSteps: [
       { h: "Create a GitHub account, if you don't have one yet", p: "Free, an email address is enough. Your panel and your own code will live there." },
