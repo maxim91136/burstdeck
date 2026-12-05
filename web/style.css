@@ -666,7 +666,7 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .m-start { grid-column: 1 / -1; }
 .start-intro { margin: 0 0 0.875rem; max-width: 68ch; line-height: 1.5; color: var(--text-2); }
 .start-steps { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.625rem; counter-reset: step; }
-.start-steps li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 1rem; align-items: start; padding: 0.75rem; border-radius: var(--r-m); background: var(--well); box-shadow: inset 0 0 0 1px var(--well-line); counter-increment: step; }
+.start-steps > li { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 1rem; align-items: start; padding: 0.75rem; border-radius: var(--r-m); background: var(--well); box-shadow: inset 0 0 0 1px var(--well-line); counter-increment: step; }
 .start-steps img { width: 160px; height: 120px; object-fit: cover; border-radius: var(--r-s); background: var(--paint-lo); }
 .start-steps h3 { margin: 0.125rem 0 0.375rem; font-size: 1rem; font-weight: 650; }
 .start-steps h3::before { content: counter(step) ". "; color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -674,11 +674,11 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .start-steps p:last-child { margin-bottom: 0; }
 .start-link { display: inline-flex; align-items: center; min-height: 40px; padding: 0 0.875rem; text-decoration: none; }
 @media (max-width: 599px) {
-  .start-steps li { grid-template-columns: 88px minmax(0, 1fr); gap: 0.75rem; }
+  .start-steps > li { grid-template-columns: 88px minmax(0, 1fr); gap: 0.75rem; }
   .start-steps img { width: 88px; height: 66px; }
 }
-[data-skin="bauhaus"] .start-steps li, [data-skin="bauhaus"] .start-steps img { border-radius: 0; }
-.start-steps.no-pics li { grid-template-columns: minmax(0, 1fr); }
+[data-skin="bauhaus"] .start-steps > li, [data-skin="bauhaus"] .start-steps img { border-radius: 0; }
+.start-steps.no-pics > li { grid-template-columns: minmax(0, 1fr); }
 .rf-sub { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
 .recipe-form select { width: 100%; min-height: 44px; padding: 0 0.75rem; border-radius: var(--r-s); border: 0; background: var(--paint-lo); color: var(--text); font: inherit; box-shadow: inset 0 0 0 1px var(--well-line); }
 [data-skin="bauhaus"] .recipe-form select { border-radius: 0; box-shadow: inset 0 0 0 1.5px #161616; }
@@ -833,3 +833,8 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 /* Guide texts: each sentence on its own line, with a little air between them. */
 .sentence { display: block; }
 .sentence + .sentence { margin-top: 0.375em; }
+
+/* Sub-steps inside a setup step: one handgrip per line. */
+.substeps { margin: 0 0 0.5rem; padding-left: 1.5rem; display: grid; gap: 0.5rem; max-width: 68ch; line-height: 1.5; font-size: 0.9375rem; }
+.substeps li { padding-left: 0.25rem; }
+.substeps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }

@@ -574,7 +574,7 @@ function installCard() {
     body: `<p class="start-intro">${byLine(T.installIntro)}</p>
       <ol class="start-steps">${T.installSteps.map((st, i) => `<li>
         <img src="guide/${INSTALL_PICTURES[i]}.jpg" alt="" width="160" height="120" loading="lazy" decoding="async">
-        <div><h3>${esc(st.h)}</h3><p>${byLine(st.p)}</p>${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
+        <div><h3>${esc(st.h)}</h3><p>${byLine(st.p)}</p>${st.list ? `<ol class="substeps">${st.list.map((x) => `<li>${byLine(x)}</li>`).join("")}</ol>` : ""}${extra[i] ? `<p>${extra[i]}</p>` : ""}</div></li>`).join("")}</ol>
       <p>${link(L.installUrl(lang), T.installFull)}</p>`,
   });
 }
