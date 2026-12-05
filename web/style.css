@@ -838,3 +838,7 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .substeps { margin: 0 0 0.5rem; padding-left: 1.5rem; display: grid; gap: 0.5rem; max-width: 68ch; line-height: 1.5; font-size: 0.9375rem; }
 .substeps li { padding-left: 0.25rem; }
 .substeps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* How long setup takes, set apart so newcomers see it before the steps. */
+.start-time { margin: 0 0 0.875rem; max-width: 68ch; padding: 0.625rem 0.75rem; border-radius: var(--r-s); line-height: 1.5; color: var(--text); background: var(--well); box-shadow: inset 3px 0 0 var(--focus); }
+[data-skin="bauhaus"] .start-time { border-radius: 0; }
