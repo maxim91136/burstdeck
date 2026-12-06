@@ -1,5 +1,6 @@
 {
   "name": "burstdeck",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Burst compute on your own AWS account: price first, explicit approval, self-deleting servers, no stored keys.",

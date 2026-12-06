@@ -6,7 +6,7 @@ Burstdeck is not a hosted service. You run your own copy: the panel on your own 
 
 **Time, estimated:** about 1 to 1½ hours if you have no accounts yet. There may be waiting on top: AWS sometimes takes a few hours to activate a new account. With existing accounts it goes faster. You do this once: after that, every run takes a few taps. By hand, with roles, a budget and clean-up, even a single safe run takes much longer. In our view, the hour is worth it.
 
-**Status: beta.** These steps are complete, but few people have gone through them yet. If something here does not match what you see, please tell us: kontakt@burstdeck.dev or an issue on GitHub.
+**Status: 1.0.** These steps are complete and tested on a real AWS account, but few people have gone through them yet. If something here does not match what you see, please tell us: kontakt@burstdeck.dev or an issue on GitHub.
 
 ## What you need
 

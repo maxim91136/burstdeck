@@ -4,7 +4,7 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 **Who it is for:** tinkerers, researchers and small teams who have their own scripts but no DevOps help, and want a hard cost cap.
 
-**Status:** beta. Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
+**Status:** 1.0, tested end to end on real AWS (stack update, setup check, runs with input files). Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
 
 **Install your own:** [INSTALL.md](INSTALL.md) · [Anleitung auf Deutsch](INSTALL.de.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it. Cloudflare asks for a payment method when you first open Zero Trust, even for the free plan; nothing is charged.
 
