@@ -61,7 +61,8 @@ export const QUOTE_MAX_AGE_MS = 10 * 60_000;
 export function staleWork(state, nowMs, done = new Set()) {
   const age = (iso) => nowMs - Date.parse(iso);
   const out = [];
-  for (const [key, v, max] of [["spend", state.spend, SPEND_MAX_AGE_MS], ["board", state.board, BOARD_MAX_AGE_MS]]) {
+  // Only the free price board renews itself. The month cost costs 0.01 $ per request at AWS: only a tap asks.
+  for (const [key, v, max] of [["board", state.board, BOARD_MAX_AGE_MS]]) {
     if (v?.at && age(v.at) > max && !done.has(key)) out.push({ key, path: key });
   }
   for (const r of state.runs || []) {

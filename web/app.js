@@ -269,7 +269,7 @@ function accounts(s) {
   return `${aws}${rights}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
 }
 
-const SPEND_KEEP_MS = 6 * 3600_000; // the panel keeps the cost answer this long (deck.spend)
+const SPEND_KEEP_MS = L.SPEND_MAX_AGE_MS; // the panel keeps the cost answer this long (deck.spend)
 
 function strip(s) {
   // Each Cost Explorer request costs 0.01 $ at AWS. The panel asks only on a tap, and keeps the answer 6 hours;
@@ -1011,8 +1011,8 @@ $("#accounts").addEventListener("click", (e) => {
   document.querySelector(`[data-key="guide:${b.dataset.part}"]`)?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
 });
 
-// Month cost and the price board are only fetched when asked; once known, they are kept current by themselves
-// (the month cost at most every 6 hours, it costs AWS $0.01 per call; the free price lists every hour).
+// Month cost and the price board are only fetched when asked. Once known, the free price board renews itself
+// every hour; the month cost never does (each request costs 0.01 $ at AWS), only a tap asks again.
 const freshened = new Set();
 async function freshen() {
   const due = L.staleWork(state, Date.now(), freshened);

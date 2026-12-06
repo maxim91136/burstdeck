@@ -90,7 +90,7 @@ test("stale data: month cost after 6 h, prices after 1 h, a waiting price after 
     ],
   };
   const work = L.staleWork(state, now);
-  assert.deepEqual(work.map((w) => w.path), ["spend", "board", "runs/a/requote"]);
+  assert.deepEqual(work.map((w) => w.path), ["board", "runs/a/requote"], "never the month cost by itself: it costs 1 cent");
   assert.deepEqual(L.staleWork(state, now, new Set(work.map((w) => w.key))), []);
   assert.deepEqual(L.staleWork({ spend: { at: at(359) }, board: { at: at(59) }, runs: [] }, now), []);
   assert.deepEqual(L.staleWork({ spend: null, board: undefined }, now), []);
