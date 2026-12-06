@@ -269,10 +269,15 @@ function accounts(s) {
   return `${aws}${rights}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
 }
 
+const SPEND_KEEP_MS = 6 * 3600_000; // the panel keeps the cost answer this long (deck.spend)
+
 function strip(s) {
+  // Each Cost Explorer request costs 0.01 $ at AWS. The panel asks only on a tap, and keeps the answer 6 hours;
+  // the refresh button appears only once a new tap would really ask AWS again.
+  const old = s.spend && Date.parse(state.now) - Date.parse(s.spend.at) >= SPEND_KEEP_MS;
   const m = s.spend
-    ? `<span class="unit">${T.monthCost(time(s.spend.at))}${Number(s.spend.creditsUsd) > 0 ? `<br>${T.creditsPaid(money(Number(s.spend.creditsUsd) * 100))}` : ""}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
-    : `<button class="key" data-act="spend">${T.showMonthCost}</button>`;
+    ? `<span class="unit">${T.monthCost(time(s.spend.at))}${Number(s.spend.creditsUsd) > 0 ? `<br>${T.creditsPaid(money(Number(s.spend.creditsUsd) * 100))}` : ""}<br>${T.spendHow}${old && !preview ? `<br><button class="key light spend-again" data-act="spend">${T.spendAgain}</button>` : ""}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
+    : `<span class="spend-ask"><button class="key" data-act="spend">${T.showMonthCost}</button><span class="unit">${T.spendHow}</span></span>`;
   const regions = s.regions && s.regions.length ? s.regions : [s.region];
   const where = T.regionsStrip(regions.length, place(s.region));
   return `<div class="module m-strip"><div class="strip">
@@ -1116,3 +1121,38 @@ main.addEventListener("keydown", (e) => {
 for (const ev of ["pointerdown", "focusin", "click"]) $("#foot-line").addEventListener(ev, (e) => { const a = e.target.closest?.("a.report"); if (a) a.href = reportLink(); });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
+// Back in the app (home-screen app, other tab): show the current state at once, not after up to 30 s.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+// ---------- pull down to refresh ----------
+// An app on the home screen has no reload button. Pulling down at the very top reloads the panel's state
+// (runs, servers, prices). It never asks AWS for the month cost: that costs 1 cent and stays a tap.
+(() => {
+  const PULL = 80; // px to pull before letting go refreshes
+  const bar = document.createElement("div");
+  bar.className = "ptr"; bar.setAttribute("aria-hidden", "true"); bar.hidden = true;
+  document.body.prepend(bar);
+  let startY = null, dy = 0, busy = false;
+  const reset = () => { startY = null; dy = 0; bar.hidden = true; bar.style.removeProperty("--pull"); };
+  window.addEventListener("touchstart", (e) => {
+    if (busy || window.scrollY > 0 || e.touches.length !== 1 || e.target.closest("input, textarea, select, .housing, .region-pop")) return;
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (startY === null) return;
+    dy = e.touches[0].clientY - startY;
+    if (dy <= 0 || window.scrollY > 0) { reset(); return; }
+    bar.hidden = false;
+    bar.style.setProperty("--pull", `${Math.min(dy, PULL * 1.5)}px`);
+    bar.textContent = dy >= PULL ? T.pullRelease : T.pullDown;
+  }, { passive: true });
+  window.addEventListener("touchend", async () => {
+    if (startY === null) return;
+    const go = dy >= PULL;
+    reset();
+    if (!go) return;
+    busy = true; bar.hidden = false; bar.textContent = T.pullBusy; bar.style.setProperty("--pull", `${PULL}px`);
+    await refresh();
+    busy = false; reset(); toast(T.pullDone);
+  });
+})();

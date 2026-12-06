@@ -60,6 +60,8 @@ The panel's setup screen walks you through this. In short:
 
 You can read every line of what the templates create before you create it, and delete all of it with one click by deleting the stacks. What is created and why is explained in the panel under **How it works**.
 
+**Month cost:** The number at the top of the panel (cost of the whole account this month, before credits) comes from the AWS cost service. Each request costs 1 cent there. The panel asks only when you tap, at most every 6 hours.
+
 ## 5. Your first job
 
 Open **Your jobs → New job** and tap one of the ready-made examples under *To try it out* (for example *Estimate π*), then save. Get the price, look at the maximum, lift the cover, hold the red button. When the run is done, download its results.

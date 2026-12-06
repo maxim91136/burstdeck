@@ -866,3 +866,13 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 /* Why a start failed: its own block under the line, one sentence per line. */
 .fail-why { margin-top: 0.375rem; max-width: 68ch; line-height: 1.5; }
 .fail-why a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Month cost: the price of asking stands next to the button that asks. */
+.strip .spend-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem 0.75rem; }
+.strip .spend-ask .unit { flex: 1 1 14rem; text-align: right; }
+.strip .spend-again { margin-top: 0.375rem; min-height: 36px; font-size: 0.8125rem; }
+
+/* Pull down to refresh: a strip at the top that grows with the finger. */
+.ptr { position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: var(--pull, 0px); max-height: 120px; overflow: hidden;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 0.5rem; box-sizing: border-box;
+  padding-top: env(safe-area-inset-top); font-size: 0.9375rem; font-weight: 600; color: var(--text); background: var(--paint-lo); box-shadow: 0 1px 0 var(--well-line); pointer-events: none; }

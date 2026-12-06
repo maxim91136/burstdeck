@@ -60,6 +60,8 @@ Die Einrichtung im Pult führt dich durch diesen Teil. Kurz gesagt:
 
 Du kannst jede Zeile der Vorlagen lesen, bevor etwas angelegt wird, und alles mit einem Klick wieder löschen, indem du die Stacks löschst. Was angelegt wird und warum, erklärt das Pult unter **So funktioniert's**.
 
+**Monatskosten:** Die Zahl oben im Pult (Kosten des ganzen Kontos diesen Monat, vor Guthaben) holt das Pult beim AWS-Kostendienst. Jede Abfrage kostet dort 1 Cent. Das Pult fragt nur, wenn du tippst, und höchstens alle 6 Stunden.
+
 ## 5. Dein erster Job
 
 Öffne **Deine Jobs → Neuer Job** und tipp unter *Zum Ausprobieren* auf eines der fertigen Beispiele (zum Beispiel *π schätzen*), dann speichern. Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter.
