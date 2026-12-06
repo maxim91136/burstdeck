@@ -1127,32 +1127,53 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 // ---------- pull down to refresh ----------
 // An app on the home screen has no reload button. Pulling down at the very top reloads the panel's state
 // (runs, servers, prices). It never asks AWS for the month cost: that costs 1 cent and stays a tap.
+// Like the pull-to-refresh people know from their phones: a round indicator follows the finger with some
+// resistance, its ring fills up, the arrow turns when letting go would refresh, then it spins until done.
 (() => {
-  const PULL = 80; // px to pull before letting go refreshes
-  const bar = document.createElement("div");
-  bar.className = "ptr"; bar.setAttribute("aria-hidden", "true"); bar.hidden = true;
-  document.body.prepend(bar);
-  let startY = null, dy = 0, busy = false;
-  const reset = () => { startY = null; dy = 0; bar.hidden = true; bar.style.removeProperty("--pull"); };
+  const READY = 72; // px the indicator travels before letting go refreshes
+  const REST = 56; // where it waits while refreshing
+  const ring = 2 * Math.PI * 9;
+  const ptr = document.createElement("div");
+  ptr.className = "ptr"; ptr.setAttribute("aria-hidden", "true");
+  ptr.innerHTML = `<svg viewBox="0 0 24 24"><circle class="ptr-track" cx="12" cy="12" r="9"/><circle class="ptr-ring" cx="12" cy="12" r="9" stroke-dasharray="${ring}" stroke-dashoffset="${ring}"/><path class="ptr-arrow" d="M12 7v9m-3.5-3.5L12 16l3.5-3.5"/></svg>`;
+  document.body.prepend(ptr);
+  const say = document.createElement("p");
+  say.className = "sr-only"; say.setAttribute("role", "status"); say.setAttribute("aria-live", "polite");
+  document.body.append(say);
+  const ringEl = ptr.querySelector(".ptr-ring");
+  let startY = null, pos = 0, busy = false;
+  const place = (y, { animate = false } = {}) => {
+    ptr.classList.toggle("ptr-anim", animate);
+    pos = y;
+    ptr.style.setProperty("--y", `${y}px`);
+    ptr.style.setProperty("--o", String(Math.min(1, y / 24)));
+    ringEl.setAttribute("stroke-dashoffset", String(ring * (1 - Math.min(1, y / READY))));
+    ptr.classList.toggle("ptr-ready", y >= READY);
+  };
   window.addEventListener("touchstart", (e) => {
     if (busy || window.scrollY > 0 || e.touches.length !== 1 || e.target.closest("input, textarea, select, .housing, .region-pop")) return;
     startY = e.touches[0].clientY;
   }, { passive: true });
   window.addEventListener("touchmove", (e) => {
     if (startY === null) return;
-    dy = e.touches[0].clientY - startY;
-    if (dy <= 0 || window.scrollY > 0) { reset(); return; }
-    bar.hidden = false;
-    bar.style.setProperty("--pull", `${Math.min(dy, PULL * 1.5)}px`);
-    bar.textContent = dy >= PULL ? T.pullRelease : T.pullDown;
+    const d = e.touches[0].clientY - startY;
+    if (d <= 0 || window.scrollY > 0) { if (pos) place(0, { animate: true }); return; }
+    // Resistance: the further you pull, the less it moves, so it never runs away from the finger.
+    place(READY * 1.5 * (1 - Math.exp(-d / 120))); // ready after about 130 px of finger
   }, { passive: true });
   window.addEventListener("touchend", async () => {
     if (startY === null) return;
-    const go = dy >= PULL;
-    reset();
-    if (!go) return;
-    busy = true; bar.hidden = false; bar.textContent = T.pullBusy; bar.style.setProperty("--pull", `${PULL}px`);
+    startY = null;
+    if (pos < READY) { place(0, { animate: true }); return; }
+    busy = true;
+    place(REST, { animate: true });
+    ptr.classList.add("ptr-spin");
+    const t0 = Date.now();
     await refresh();
-    busy = false; reset(); toast(T.pullDone);
+    await new Promise((r) => setTimeout(r, Math.max(0, 450 - (Date.now() - t0)))); // no flicker on a fast answer
+    ptr.classList.remove("ptr-spin");
+    ptr.classList.add("ptr-done");
+    say.textContent = T.pullDone;
+    setTimeout(() => { ptr.classList.remove("ptr-done"); place(0, { animate: true }); busy = false; }, 250);
   });
 })();
