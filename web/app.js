@@ -6,6 +6,7 @@ import { pickLang, saveLang, texts, LANGS } from "./i18n.js";
 import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
 import * as L from "./logic.js";
+import { deMessage } from "./errors-de.js";
 import { INPUT_LIMITS, checkInputs, diskNeededGiB, inputStale, isPacked } from "./inputs.generated.js";
 import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
@@ -57,7 +58,7 @@ function quotaHolders(r) {
 
 /** Short words for a failed start; the long version with the link is in the past runs. */
 function failText(r, { long = false } = {}) {
-  if (!QUOTA_CODES.includes(r.errorCode)) return esc(r.error || "");
+  if (!QUOTA_CODES.includes(r.errorCode)) return esc(say(r.error || ""));
   const t = T.quotaNoRoom({ where: place(r.region), spot: r.market === "spot", holders: quotaHolders(r) });
   if (!long) return esc(t);
   // One sentence per line, the link to more quota as the last one.
@@ -72,13 +73,16 @@ function toast(text, tone = "") {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, tone === "fault" ? 9000 : 4000);
 }
 
+/** A message of the panel in the page's language (the panel itself answers in English). */
+const say = (msg) => (lang === "de" ? deMessage(msg) : String(msg ?? ""));
+
 async function api(path, body) {
   if (preview) return previewApi(path, body);
   const r = await fetch(`/api/${path}`, body === undefined ? {} : {
     method: "POST", headers: { "content-type": "application/json", "x-burstdeck": "1" }, body: JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({ error: T.panelAnswered(r.status) }));
-  if (!r.ok) { const e = new Error(data.error || T.panelAnswered(r.status)); e.data = data; throw e; }
+  if (!r.ok) { const e = new Error(data.error ? say(data.error) : T.panelAnswered(r.status)); e.data = data; throw e; }
   return data;
 }
 
@@ -400,7 +404,7 @@ function putInput(runId, file, onProgress) {
       let data = {};
       try { data = JSON.parse(x.responseText); } catch { /* not JSON: the status says enough */ }
       if (x.status >= 200 && x.status < 300) resolve(data);
-      else reject(Object.assign(new Error(data.error || T.panelAnswered(x.status)), { data }));
+      else reject(Object.assign(new Error(data.error ? say(data.error) : T.panelAnswered(x.status)), { data }));
     };
     x.onerror = () => reject(new Error(T.inputsNetwork));
     x.send(file);
@@ -850,7 +854,7 @@ main.addEventListener("click", async (e) => {
       if (preview) await api(`runs/${id}/inputs`, { name, remove: true });
       else {
         const r = await fetch(`/api/runs/${id}/inputs/${encodeURIComponent(name)}`, { method: "DELETE", headers: { "x-burstdeck": "1" } });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || T.panelAnswered(r.status));
+        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error ? say(d.error) : T.panelAnswered(r.status)); }
       }
       uploads.delete(id);
       toast(T.inputsRemoved(name));
@@ -959,7 +963,7 @@ main.addEventListener("click", async (e) => {
       case "check": {
         const r = await api("check", {});
         const label = (id) => { const [k, r] = id.split(":"); return `${T.checks[k] || k}${r ? ` ${place(r)}` : ""}`; };
-        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok ? "green" : "red"}"></span><span>${esc(label(c.id))}: ${esc(c.detail)}</span></li>`).join("");
+        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok ? "green" : "red"}"></span><span>${esc(label(c.id))}: ${esc(say(c.detail))}</span></li>`).join("");
         b.disabled = false;
         return;
       }
