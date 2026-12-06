@@ -207,6 +207,7 @@ function render() {
       count: s.others.servers ? (s.others.servers.length ? T.servers(s.others.servers.length) : T.labOff) : "", body: othersCard(s.others),
       defaultOpen: Boolean(s.others.servers?.length),
     }) : "",
+    s.budget ? module("budget", { title: T.budgetTitle, lamp: s.budget.exists === false ? "red" : s.budget.panelManages ? "amber" : "", count: budgetCount(s.budget), body: budgetCard(s.budget), cls: "m-budget", defaultOpen: s.budget.exists === false }) : "",
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past", defaultOpen: wide.matches && past.length > 0 }),
     "</div>",
     wide.matches && open.get("form") ? `<section class="form-wide" aria-label="${esc(T.newRecipe)}">${recipeForm()}</section>` : "",
@@ -228,6 +229,8 @@ function paint(html) {
   lastMain = html;
   wire();
   if (focus) main.querySelector(focus)?.focus({ preventScroll: true });
+  const hold = main.querySelector("[data-act=budget-hold]");
+  if (hold) holdToConfirm(hold, () => budgetSend(true));
   if (window.scrollY !== y) window.scrollTo(0, y);
 }
 function focusKey(el) {
@@ -423,6 +426,59 @@ function putInput(runId, file, onProgress) {
 async function demoInput(runId, file) {
   const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
   return api(`runs/${runId}/inputs`, { name: file.name, bytes: file.size, sha256: sum });
+}
+
+// ---------- the budget ----------
+const budgetCount = (b) => (b.exists === undefined ? "" : b.exists ? `${money(Number(b.limitUsd) * 100)} ${T.budgetPerMonth}` : T.budgetNone);
+
+function budgetCard(b) {
+  const hints = `<ul class="in-hints">${T.budgetHints.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>`;
+  const status = b.exists === undefined ? `<p class="note">${T.budgetUnknown} <button class="key light" data-act="budget-read">${T.budgetRead}</button></p>`
+    : b.exists ? `<p class="budget-now"><span class="lamp" data-on="${b.stop ? "green" : "red"}"></span>${esc(T.budgetNow(money(Number(b.limitUsd) * 100), b.stop))}</p>`
+      : `<p class="budget-now"><span class="lamp" data-on="red"></span>${esc(T.budgetMissing)}</p>`;
+  if (!b.panelManages) {
+    const where = b.exists === false && b.here === "unsupported-region" ? `<p class="note">${esc(T.budgetUseTemplate)}</p>` : "";
+    return `<div class="well budget-card">${status}${where}<p class="note">${esc(T.budgetOff)}</p>${hints}</div>`;
+  }
+  const raise = budgetRaise && budgetRaise.toUsd
+    ? `<div class="budget-raise" role="alert"><p>${esc(T.budgetRaiseAsk(money(Number(budgetRaise.fromUsd) * 100), money(budgetRaise.toUsd * 100)))}</p>
+        <button class="key hold" data-act="budget-hold" aria-describedby="budget-hold-how"><span class="hold-fill" aria-hidden="true"></span><span>${esc(T.budgetRaiseHold(money(budgetRaise.toUsd * 100)))}</span></button>
+        <span class="rf-hint" id="budget-hold-how">${esc(T.budgetHoldHow)}</span> <button class="key budget-cancel" data-act="budget-cancel">${T.cancel}</button></div>` : "";
+  const usd = b.exists ? b.limitUsd : b.suggestUsd || "";
+  return `<div class="well budget-card">${status}
+    <p class="budget-warn"><span class="lamp" data-on="amber"></span>${esc(T.budgetPanelOn)}</p>
+    <form class="budget-form" data-act-form="budget" novalidate>
+      <label class="rf-field"><span class="rf-label">${T.budgetAmount}</span><input id="bd-usd" type="number" inputmode="decimal" min="1" max="100000" step="1" value="${esc(String(usd))}"></label>
+      <label class="rf-field"><span class="rf-label">${T.budgetEmail}</span><input id="bd-mail" type="email" autocomplete="email" value="${esc(b.exists ? "" : b.suggestEmail || "")}" placeholder="${esc(b.exists ? T.budgetEmailKeep : "")}"></label>
+      <button type="button" class="key" data-act="${b.exists ? "budget-save" : "budget-create"}">${b.exists ? T.budgetSave : T.budgetCreate}</button>
+    </form>${raise}${hints}</div>`;
+}
+
+let budgetRaise = null; // { fromUsd, toUsd, email } while a higher amount waits for the hold
+
+async function budgetSend(confirmRaise = false) {
+  const usd = $("#bd-usd")?.value.trim(), email = $("#bd-mail")?.value.trim();
+  const body = { ...(usd ? { usd: Number(usd) } : {}), ...(email ? { email } : {}), ...(confirmRaise ? { usd: budgetRaise.toUsd, email: budgetRaise.email, confirmRaise: true } : {}) };
+  try {
+    await api("budget/change", body);
+    budgetRaise = null;
+    toast(T.budgetSaved);
+  } catch (e) {
+    if (e.data?.needsConfirm) { budgetRaise = { fromUsd: e.data.fromUsd, toUsd: e.data.toUsd, email: email || undefined }; render(); main.querySelector("[data-act=budget-hold]")?.focus(); return; }
+    toast(e.message, "fault");
+  }
+  await refresh();
+}
+
+/** Raising the budget: hold for 1.5 s, like the start button, so it never happens by a stray tap. */
+function holdToConfirm(btn, done) {
+  let timer = null;
+  const start = (e) => { e.preventDefault(); btn.classList.add("holding"); timer = setTimeout(() => { btn.classList.remove("holding"); timer = null; done(); }, 1500); };
+  const stop = () => { if (timer) { clearTimeout(timer); timer = null; } btn.classList.remove("holding"); };
+  btn.addEventListener("pointerdown", start);
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, stop);
+  btn.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat && !timer) start(e); });
+  btn.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") stop(); });
 }
 
 /** Normal or Spot: both prices side by side, one tap switches. */
@@ -870,6 +926,17 @@ main.addEventListener("click", async (e) => {
     await refresh();
     return;
   }
+  if (b.dataset.act === "budget-hold") return; // handled by holdToConfirm
+  if (b.dataset.act === "budget-cancel") { budgetRaise = null; render(); return; }
+  if (b.dataset.act === "budget-read") { b.disabled = true; try { await api("budget", {}); } catch (err) { toast(err.message, "fault"); } await refresh(); return; }
+  if (b.dataset.act === "budget-save") { b.disabled = true; await budgetSend(false); return; }
+  if (b.dataset.act === "budget-create") {
+    b.disabled = true;
+    try { await api("budget/create", { usd: Number($("#bd-usd").value), email: $("#bd-mail").value.trim() }); toast(T.budgetCreated); }
+    catch (err) { toast(err.message, "fault"); }
+    await refresh();
+    return;
+  }
   if (b.dataset.act === "forget-token") { githubToken = ""; render(); toast(T.tokenForgotten); main.querySelector("input.token-in")?.focus({ preventScroll: true }); return; }
   if (b.dataset.act === "lang") { lang = b.dataset.lang; T = texts(lang); saveLang(lang); render(); return; }
   if (b.dataset.act === "skin") {
@@ -971,7 +1038,7 @@ main.addEventListener("click", async (e) => {
       case "check": {
         const r = await api("check", {});
         const label = (id) => { const [k, r] = id.split(":"); return `${T.checks[k] || k}${r ? ` ${place(r)}` : ""}`; };
-        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok ? "green" : "red"}"></span><span>${esc(label(c.id))}: ${esc(say(c.detail))}</span></li>`).join("");
+        $("#checks").innerHTML = r.checks.map((c) => `<li><span class="lamp" data-on="${c.ok === "warn" ? "amber" : c.ok ? "green" : "red"}"></span><span>${esc(label(c.id))}: ${esc(say(c.detail))}</span></li>`).join("");
         b.disabled = false;
         return;
       }
@@ -987,7 +1054,7 @@ main.addEventListener("click", async (e) => {
 async function refresh() {
   // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
-  if (document.activeElement?.closest?.("#recipe-form") || document.activeElement?.classList?.contains("token-in")) return;
+  if (document.activeElement?.closest?.("#recipe-form, .budget-form") || document.activeElement?.classList?.contains("token-in")) return;
   readDraft();
   try {
     state = await api("state");

@@ -22,6 +22,9 @@ const ROUTES = [
   ["POST", /^\/api\/check$/, "setupCheck", () => []],
   ["POST", /^\/api\/board$/, "priceBoard", () => []],
   ["POST", /^\/api\/spend$/, "spend", (b) => [{ force: b.force === true }]],
+  ["POST", /^\/api\/budget$/, "budget", () => []],
+  ["POST", /^\/api\/budget\/create$/, "budgetCreate", (b) => [{ usd: b.usd, email: b.email }]],
+  ["POST", /^\/api\/budget\/change$/, "budgetChange", (b) => [{ usd: b.usd, email: b.email, confirmRaise: b.confirmRaise === true }]],
   ["POST", /^\/api\/inspect$/, "inspect", (b) => [b.repo, { private: b.private === true, token: typeof b.githubToken === "string" ? b.githubToken : undefined }]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/result$/, "resultLink", (b, m) => [m[1], b.file]],
 ];

@@ -144,7 +144,22 @@ const RULES = [
   R("hard limit of (.+?) minutes reached", (m) => `Die feste Grenze von ${m[1]} Minuten ist erreicht.`),
   R("The server is gone without a final report\\. Check the log in S3\\.", "Der Server ist ohne Abschlussmeldung weg. Schau ins Protokoll im Bucket."),
 
+  // ----- the budget -----
+  R("There already is a budget\\. Change it instead\\.", "Es gibt schon ein Budget. Ändere es stattdessen."),
+  R("The budget was created, but AWS does not show the emergency stop on it\\. Run the setup check\\.", "Das Budget ist angelegt, aber AWS zeigt den Not-Aus daran nicht. Starte die Einrichtungsprüfung."),
+  R("There is no budget yet\\. Create it first\\.", "Es gibt noch kein Budget. Leg es zuerst an."),
+  R("This budget belongs to a CloudFormation stack\\. Change the amount there, or the next stack update would undo it\\.", "Dieses Budget gehört zu einem CloudFormation-Stack. Ändere den Betrag dort, sonst macht das nächste Stack-Update es rückgängig."),
+  R("Raising the budget needs the same confirmation as a start\\.", "Ein höheres Budget braucht dieselbe Bestätigung wie ein Start."),
+  R("The panel may not change the budget\\. That needs PanelManagesBudget = Yes in the stack\\.", "Das Pult darf das Budget nicht ändern. Dafür braucht es im Stack PanelManagesBudget = Yes."),
+  R("The budget: a number of US dollars from 1 to 100000\\.", "Budget: eine Zahl in US-Dollar von 1 bis 100000."),
+  R("The alert email does not look like an email address\\.", "Die Adresse für die Warnungen sieht nicht nach einer E-Mail-Adresse aus."),
+
   // ----- setup check -----
+  R("Missing: no budget yet\\. Create it in the panel, card Budget\\.", "Fehlt: noch kein Budget. Leg es im Pult an, Karte „Budget“."),
+  R("Missing: CloudFormation has no budgets in this region\\. Create the budget with the small budget template in us-east-1 \\(N\\. Virginia\\); it counts the whole account\\.", "Fehlt: CloudFormation kennt in dieser Region keine Budgets. Leg das Budget mit der kleinen Budget-Vorlage in us-east-1 (N. Virginia) an; es zählt das ganze Konto."),
+  R("Missing: no budget yet\\. Set a monthly amount and email in the stack \\(update it\\), or use the small budget template\\.", "Fehlt: noch kein Budget. Trag im Stack einen Monatsbetrag und eine Mail-Adresse ein (Stack aktualisieren) oder nimm die kleine Budget-Vorlage."),
+  R("On: the panel can change the budget, and so could a faulty or misused panel\\. For more protection set PanelManagesBudget = No in the stack\\.", "An: Das Pult kann das Budget ändern, und damit auch ein fehlerhaftes oder fremd bedientes Pult. Für mehr Schutz im Stack PanelManagesBudget = No setzen."),
+  R("Off: only you in AWS can change the budget\\.", "Aus: Nur du kannst das Budget in AWS ändern."),
   R("Paste the PanelConnection line from the stack's Outputs\\.", "Füg die Zeile PanelConnection aus den Ausgaben des Stacks ein."),
   R("Results in (.+?)\\. Servers may run in: (.+)", (m) => `Ergebnisse in ${m[1]}. Server dürfen laufen in: ${m[2]}`),
   R("AWS accepts the panel's token \\(no keys stored\\)\\.", "AWS akzeptiert das Token des Pults (keine Schlüssel gespeichert)."),

@@ -16,8 +16,8 @@
 import { TYPE_NAMES, LIMITS } from "../src/shared/catalog.js";
 
 export const CANONICAL_OWNERS = ["099720109477", "amazon"]; // see Pitfall 2 in docs: Canonical images report "amazon"
-import { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS } from "./constants.js";
-export { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS };
+import { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS, BUDGET_REGIONS, BUDGET_TAG } from "./constants.js";
+export { AUDIENCE, SUB, TAG, START_TAGS, DEFAULT_REGIONS, BUDGET_REGIONS, BUDGET_TAG };
 export const UBUNTU_PARAMS = ["amd64", "arm64"].map((a) => `/aws/service/canonical/ubuntu/server/24.04/stable/current/${a}/hvm/ebs-gp3/ami-id`);
 
 const arn = (service, resource, { region = true, account = true } = {}) => ({
@@ -281,6 +281,62 @@ export function budgetDenyPolicy() {
   };
 }
 
+/**
+ * Only with PanelManagesBudget = Yes: what the panel may do to this one budget, in a role it takes only for that.
+ * AWS has a single write right for budgets (budgets:ModifyBudget), which also covers deleting one. So with Yes a
+ * faulty or misused panel could raise or delete the budget; the stack says so where the choice is made.
+ */
+export function budgetAdminPolicy() {
+  const budget = arn("budgets", "budget/${AWS::StackName}-monthly", { region: false });
+  return {
+    Version: "2012-10-17",
+    Statement: [
+      { Sid: "ThisBudgetOnly", Effect: "Allow", Action: ["budgets:ViewBudget", "budgets:ModifyBudget", "budgets:TagResource", "budgets:ListTagsForResource"], Resource: budget },
+      { Sid: "AddTheStopOnce", Effect: "Allow", Action: ["budgets:CreateBudgetAction", "budgets:DescribeBudgetAction", "budgets:DescribeBudgetActionsForBudget"],
+        Resource: [budget, arn("budgets", "budget/${AWS::StackName}-monthly/action/*", { region: false })] },
+      { Sid: "HandTheStopRoleToBudgetsOnly", Effect: "Allow", Action: "iam:PassRole", Resource: { "Fn::GetAtt": ["BudgetActionRole", "Arn"] },
+        Condition: { StringEquals: { "iam:PassedToService": "budgets.amazonaws.com" } } },
+    ],
+  };
+}
+
+/** The monthly budget and its stop, shared by the main stack (where CloudFormation can) and the small budget stack. */
+function budgetResources({ name, usd, email, actionRole, stopPolicy, startRole, condition }) {
+  const cond = condition ? { Condition: condition } : {};
+  return {
+    MonthlyBudget: {
+      Type: "AWS::Budgets::Budget", ...cond,
+      Properties: {
+        Budget: {
+          BudgetName: name, BudgetType: "COST", TimeUnit: "MONTHLY",
+          BudgetLimit: { Amount: usd, Unit: "USD" },
+          // Gross cost: credits do not hide spending from the guard.
+          CostTypes: { IncludeCredit: false, IncludeRefund: false },
+        },
+        NotificationsWithSubscribers: [50, 80, 100].map((t) => ({
+          Notification: { NotificationType: "ACTUAL", ComparisonOperator: "GREATER_THAN", Threshold: t, ThresholdType: "PERCENTAGE" },
+          Subscribers: [{ SubscriptionType: "EMAIL", Address: email }],
+        })),
+      },
+    },
+    BudgetStopAction: {
+      Type: "AWS::Budgets::BudgetsAction", ...cond,
+      Properties: {
+        BudgetName: { Ref: "MonthlyBudget" },
+        NotificationType: "ACTUAL",
+        ActionType: "APPLY_IAM_POLICY",
+        ActionThreshold: { Type: "PERCENTAGE", Value: 100 },
+        ExecutionRoleArn: actionRole,
+        ApprovalModel: "AUTOMATIC",
+        Definition: { IamActionDefinition: { PolicyArn: stopPolicy, Roles: [startRole] } },
+        Subscribers: [{ Type: "EMAIL", Address: email }],
+      },
+    },
+  };
+}
+
+const eqRegion = (r) => ({ "Fn::Equals": [{ Ref: "AWS::Region" }, r] });
+
 export function template() {
   const name = (suffix) => ({ "Fn::Sub": `\${AWS::StackName}-${suffix}` });
   const tags = [{ Key: TAG.managed, Value: "true" }];
@@ -292,6 +348,7 @@ export function template() {
         ParameterGroups: [
           { Label: { default: "Your panel" }, Parameters: ["PanelUrl"] },
           { Label: { default: "Where servers may run" }, Parameters: ["Regions"] },
+          { Label: { default: "Cost guard: monthly budget with emergency stop" }, Parameters: ["MonthlyBudgetUsd", "BudgetEmail", "PanelManagesBudget"] },
           { Label: { default: "Options" }, Parameters: ["ResultsRetentionDays", "CreateSpotServiceRole", "CreateWatchRole"] },
         ],
         ParameterLabels: {
@@ -300,6 +357,9 @@ export function template() {
           ResultsRetentionDays: { default: "Delete results after this many days" },
           CreateSpotServiceRole: { default: "Create the Spot service role? Choose No if this account has used Spot before." },
           CreateWatchRole: { default: "Show the other servers of this account in the panel, read only? The panel can then list servers, nothing else." },
+          MonthlyBudgetUsd: { default: "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start. 0 = no budget from this stack (for example if you already have one)." },
+          BudgetEmail: { default: "Email for budget alerts at 50, 80 and 100 %. Needed when the budget is above 0." },
+          PanelManagesBudget: { default: "Let the panel change this budget? Yes: you can set the amount and email in the panel, but a faulty or misused panel could then also raise or delete the budget and with it the emergency stop. No (recommended): the budget is set here and the panel cannot touch it." },
         },
       },
     },
@@ -309,10 +369,29 @@ export function template() {
       ResultsRetentionDays: { Type: "Number", Default: 30, MinValue: 1, MaxValue: 3650 },
       CreateSpotServiceRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
       CreateWatchRole: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
+      MonthlyBudgetUsd: { Type: "Number", Default: 0, MinValue: 0, MaxValue: 100000 },
+      BudgetEmail: { Type: "String", Default: "", AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", ConstraintDescription: "an email address, or empty" },
+      PanelManagesBudget: { Type: "String", AllowedValues: ["Yes", "No"], Default: "No" },
+    },
+    // Checked in the AWS form before anything is created.
+    Rules: {
+      BudgetNeedsEmail: {
+        RuleCondition: { "Fn::Not": [{ "Fn::Equals": [{ Ref: "MonthlyBudgetUsd" }, "0"] }] },
+        Assertions: [{ Assert: { "Fn::Not": [{ "Fn::Equals": [{ Ref: "BudgetEmail" }, ""] }] }, AssertDescription: "A budget above 0 needs an email address for its alerts." }],
+      },
     },
     Conditions: {
       CreateSpot: { "Fn::Equals": [{ Ref: "CreateSpotServiceRole" }, "Yes"] },
       CreateWatch: { "Fn::Equals": [{ Ref: "CreateWatchRole" }, "Yes"] },
+      // Fn::Or takes at most 10 conditions: the 15 regions in two groups.
+      BudgetRegionsA: { "Fn::Or": BUDGET_REGIONS.slice(0, 8).map(eqRegion) },
+      BudgetRegionsB: { "Fn::Or": BUDGET_REGIONS.slice(8).map(eqRegion) },
+      CanBudgetHere: { "Fn::Or": [{ Condition: "BudgetRegionsA" }, { Condition: "BudgetRegionsB" }] },
+      HasBudgetAmount: { "Fn::Not": [{ "Fn::Equals": [{ Ref: "MonthlyBudgetUsd" }, "0"] }] },
+      HasBudgetEmail: { "Fn::Not": [{ "Fn::Equals": [{ Ref: "BudgetEmail" }, ""] }] },
+      PanelBudget: { "Fn::Equals": [{ Ref: "PanelManagesBudget" }, "Yes"] },
+      // The stack keeps the budget only when the panel does not manage it: never a budget both claim.
+      StackBudget: { "Fn::And": [{ Condition: "CanBudgetHere" }, { Condition: "HasBudgetAmount" }, { Condition: "HasBudgetEmail" }, { "Fn::Not": [{ Condition: "PanelBudget" }] }] },
     },
     Resources: {
       PanelIdentityProvider: {
@@ -419,6 +498,21 @@ export function template() {
           Tags: tags,
         },
       },
+      BudgetAdminRole: {
+        Type: "AWS::IAM::Role",
+        Condition: "PanelBudget",
+        Properties: {
+          RoleName: name("budget-admin"),
+          MaxSessionDuration: 3600,
+          AssumeRolePolicyDocument: trustDocument(SUB.budget, false),
+          Policies: [{ PolicyName: "this-budget", PolicyDocument: budgetAdminPolicy() }],
+          Tags: tags,
+        },
+      },
+      ...budgetResources({
+        name: name("monthly"), usd: { Ref: "MonthlyBudgetUsd" }, email: { Ref: "BudgetEmail" }, condition: "StackBudget",
+        actionRole: { "Fn::GetAtt": ["BudgetActionRole", "Arn"] }, stopPolicy: { Ref: "BudgetDenyPolicy" }, startRole: { Ref: "StartRole" },
+      }),
       SpotServiceRole: {
         Type: "AWS::IAM::ServiceLinkedRole",
         Condition: "CreateSpot",
@@ -430,8 +524,12 @@ export function template() {
         Description: "Paste this whole line into your panel's setup screen.",
         Value: {
           "Fn::Sub": [
-            "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
+            "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName};budgetHere=${BudgetHere};budgetAdmin=${BudgetAdmin};budgetUsd=${MonthlyBudgetUsd};budgetEmail=${BudgetEmail}",
             {
+              // stack: this stack keeps the budget. skipped: the region could, but no amount or the panel manages it.
+              // unsupported-region: CloudFormation has no budgets here; the setup offers the small template or the panel.
+              BudgetHere: { "Fn::If": ["StackBudget", "stack", { "Fn::If": ["CanBudgetHere", "skipped", "unsupported-region"] }] },
+              BudgetAdmin: { "Fn::If": ["PanelBudget", { "Fn::GetAtt": ["BudgetAdminRole", "Arn"] }, "none"] },
               AllowedRegions: { "Fn::Join": [",", { Ref: "Regions" }] },
               StartArn: { "Fn::GetAtt": ["StartRole", "Arn"] }, ControlArn: { "Fn::GetAtt": ["ControlRole", "Arn"] }, ProfileArn: { "Fn::GetAtt": ["ServerInstanceProfile", "Arn"] },
             },
@@ -457,7 +555,7 @@ export function budgetTemplate() {
         ParameterLabels: {
           BurstdeckStack: { default: "Name of your Burstdeck stack" },
           MonthlyBudgetUsd: { default: "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start." },
-          BudgetEmail: { default: "Email for budget alerts (50, 80, 100 %). AWS first sends a confirmation email." },
+          BudgetEmail: { default: "Email for budget alerts (50, 80, 100 %)." },
         },
       },
     },
@@ -466,37 +564,11 @@ export function budgetTemplate() {
       MonthlyBudgetUsd: { Type: "Number", Default: 20, MinValue: 1, MaxValue: 100000 },
       BudgetEmail: { Type: "String", AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", ConstraintDescription: "an email address" },
     },
-    Resources: {
-      MonthlyBudget: {
-        Type: "AWS::Budgets::Budget",
-        Properties: {
-          Budget: {
-            BudgetName: { "Fn::Sub": "${BurstdeckStack}-monthly" },
-            BudgetType: "COST",
-            TimeUnit: "MONTHLY",
-            BudgetLimit: { Amount: { Ref: "MonthlyBudgetUsd" }, Unit: "USD" },
-            // Gross cost: credits do not hide spending from the guard.
-            CostTypes: { IncludeCredit: false, IncludeRefund: false },
-          },
-          NotificationsWithSubscribers: [50, 80, 100].map((t) => ({
-            Notification: { NotificationType: "ACTUAL", ComparisonOperator: "GREATER_THAN", Threshold: t, ThresholdType: "PERCENTAGE" },
-            Subscribers: [{ SubscriptionType: "EMAIL", Address: { Ref: "BudgetEmail" } }],
-          })),
-        },
-      },
-      BudgetStopAction: {
-        Type: "AWS::Budgets::BudgetsAction",
-        Properties: {
-          BudgetName: { Ref: "MonthlyBudget" },
-          NotificationType: "ACTUAL",
-          ActionType: "APPLY_IAM_POLICY",
-          ActionThreshold: { Type: "PERCENTAGE", Value: 100 },
-          ExecutionRoleArn: role("budget-action"),
-          ApprovalModel: "AUTOMATIC",
-          Definition: { IamActionDefinition: { PolicyArn: { "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BurstdeckStack}-budget-stop" }, Roles: [{ "Fn::Sub": "${BurstdeckStack}-start" }] } },
-          Subscribers: [{ Type: "EMAIL", Address: { Ref: "BudgetEmail" } }],
-        },
-      },
-    },
+    Resources: budgetResources({
+      name: { "Fn::Sub": "${BurstdeckStack}-monthly" }, usd: { Ref: "MonthlyBudgetUsd" }, email: { Ref: "BudgetEmail" },
+      actionRole: role("budget-action"),
+      stopPolicy: { "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${BurstdeckStack}-budget-stop" },
+      startRole: { "Fn::Sub": "${BurstdeckStack}-start" },
+    }),
   };
 }

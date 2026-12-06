@@ -36,6 +36,8 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
     region: "eu-central-1",
     regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
     // The whole account this month: at least what the runs and other servers below add up to (about $22.76).
+    // The safe default: a budget from the stack, which the panel only shows (made-up amount).
+    budget: { exists: true, limitUsd: "50", stop: true, here: "stack", panelManages: false, at: iso(now, -30) },
     spend: { usd: "26.18", creditsUsd: "26.18", at: iso(now, -95) }, // made-up: an account still on its starting credits
     // Other servers in the account, read only (made-up).
     others: {

@@ -276,6 +276,73 @@ export async function budgetGuard(ctx, creds, { accountId, name }) {
   }
 }
 
+// ---- the budget (only with PanelManagesBudget = Yes, through the budget-admin role) ----
+const budgetsCall = (ctx, creds, target, payload) => jsonCall(ctx, creds, { service: "budgets", host: "budgets.amazonaws.com", region: "us-east-1", target: `AWSBudgetServiceGateway.${target}`, payload });
+const budgetArn = (accountId, name) => `arn:aws:budgets::${accountId}:budget/${name}`;
+
+/** The budget as the guard needs it: gross monthly cost, alerts at 50/80/100 % to one email, a tag saying who made it. */
+export async function createBudget(ctx, creds, { accountId, name, usd, email, tag }) {
+  await budgetsCall(ctx, creds, "CreateBudget", {
+    AccountId: accountId,
+    Budget: { BudgetName: name, BudgetType: "COST", TimeUnit: "MONTHLY", BudgetLimit: { Amount: String(usd), Unit: "USD" }, CostTypes: { IncludeCredit: false, IncludeRefund: false } },
+    NotificationsWithSubscribers: [50, 80, 100].map((t) => ({
+      Notification: { NotificationType: "ACTUAL", ComparisonOperator: "GREATER_THAN", Threshold: t, ThresholdType: "PERCENTAGE" },
+      Subscribers: [{ SubscriptionType: "EMAIL", Address: email }],
+    })),
+    ResourceTags: [{ Key: tag.key, Value: tag.value }],
+  });
+}
+
+/** The emergency stop: at 100 % AWS Budgets attaches the stop policy to the start role, without asking. */
+export async function createBudgetStop(ctx, creds, { accountId, name, actionRoleArn, stopPolicyArn, startRoleName, email }) {
+  await budgetsCall(ctx, creds, "CreateBudgetAction", {
+    AccountId: accountId, BudgetName: name, NotificationType: "ACTUAL", ActionType: "APPLY_IAM_POLICY",
+    ActionThreshold: { ActionThresholdValue: 100, ActionThresholdType: "PERCENTAGE" },
+    Definition: { IamActionDefinition: { PolicyArn: stopPolicyArn, Roles: [startRoleName] } },
+    ExecutionRoleArn: actionRoleArn, ApprovalModel: "AUTOMATIC",
+    Subscribers: [{ SubscriptionType: "EMAIL", Address: email }],
+  });
+}
+
+export async function budgetTags(ctx, creds, { accountId, name }) {
+  const d = await budgetsCall(ctx, creds, "ListTagsForResource", { ResourceARN: budgetArn(accountId, name) });
+  return Object.fromEntries((d.ResourceTags || []).map((t) => [t.Key, t.Value]));
+}
+
+/** A new monthly amount; everything else of the budget stays as it is. */
+export async function setBudgetAmount(ctx, creds, { accountId, name, usd }) {
+  const d = await budgetsCall(ctx, creds, "DescribeBudget", { AccountId: accountId, BudgetName: name });
+  const b = d.Budget;
+  await budgetsCall(ctx, creds, "UpdateBudget", {
+    AccountId: accountId,
+    NewBudget: { BudgetName: b.BudgetName, BudgetType: b.BudgetType, TimeUnit: b.TimeUnit, CostTypes: b.CostTypes, BudgetLimit: { Amount: String(usd), Unit: "USD" } },
+  });
+}
+
+/** The email of each alert: old address replaced by the new one. Returns the old addresses. */
+export async function setBudgetEmail(ctx, creds, { accountId, name, email }) {
+  const n = await budgetsCall(ctx, creds, "DescribeNotificationsForBudget", { AccountId: accountId, BudgetName: name });
+  const old = new Set();
+  for (const notification of n.Notifications || []) {
+    const s = await budgetsCall(ctx, creds, "DescribeSubscribersForNotification", { AccountId: accountId, BudgetName: name, Notification: notification });
+    for (const sub of (s.Subscribers || []).filter((x) => x.SubscriptionType === "EMAIL")) {
+      old.add(sub.Address);
+      if (sub.Address !== email) {
+        await budgetsCall(ctx, creds, "UpdateSubscriber", { AccountId: accountId, BudgetName: name, Notification: notification, OldSubscriber: sub, NewSubscriber: { SubscriptionType: "EMAIL", Address: email } });
+      }
+    }
+  }
+  return [...old];
+}
+
+/** What the setup and the budget card show: amount, alert email, whether the stop is attached. */
+export async function budgetStatus(ctx, creds, { accountId, name, startRoleName }) {
+  const g = await budgetGuard(ctx, creds, { accountId, name });
+  if (!g) return null;
+  const stop = g.actions.some((x) => x.type === "APPLY_IAM_POLICY" && x.roles.includes(startRoleName) && /budget-stop$/.test(x.policy || "") && x.approval === "AUTOMATIC");
+  return { limitUsd: g.limitUsd, stop };
+}
+
 export async function roleExists(ctx, creds, roleName) {
   try {
     await query(ctx, creds, { service: "iam", host: "iam.amazonaws.com", region: "us-east-1", params: { Action: "GetRole", Version: "2010-05-08", RoleName: roleName } });

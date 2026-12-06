@@ -23,3 +23,7 @@ jobs:
           if [ -f infra/burstdeck.json ]; then
             pipx run --spec cfn-lint==1.61.0 cfn-lint infra/burstdeck.json
           fi
+      - name: Budget regions match CloudFormation
+        run: |
+          python3 -m venv /tmp/cfn && /tmp/cfn/bin/pip install -q cfn-lint==1.61.0
+          /tmp/cfn/bin/python scripts/budget-regions.py

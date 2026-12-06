@@ -22,6 +22,16 @@
         },
         {
           "Label": {
+            "default": "Cost guard: monthly budget with emergency stop"
+          },
+          "Parameters": [
+            "MonthlyBudgetUsd",
+            "BudgetEmail",
+            "PanelManagesBudget"
+          ]
+        },
+        {
+          "Label": {
             "default": "Options"
           },
           "Parameters": [
@@ -46,6 +56,15 @@
         },
         "CreateWatchRole": {
           "default": "Show the other servers of this account in the panel, read only? The panel can then list servers, nothing else."
+        },
+        "MonthlyBudgetUsd": {
+          "default": "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start. 0 = no budget from this stack (for example if you already have one)."
+        },
+        "BudgetEmail": {
+          "default": "Email for budget alerts at 50, 80 and 100 %. Needed when the budget is above 0."
+        },
+        "PanelManagesBudget": {
+          "default": "Let the panel change this budget? Yes: you can set the amount and email in the panel, but a faulty or misused panel could then also raise or delete the budget and with it the emergency stop. No (recommended): the budget is set here and the panel cannot touch it."
         }
       }
     }
@@ -81,6 +100,59 @@
         "No"
       ],
       "Default": "No"
+    },
+    "MonthlyBudgetUsd": {
+      "Type": "Number",
+      "Default": 0,
+      "MinValue": 0,
+      "MaxValue": 100000
+    },
+    "BudgetEmail": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "ConstraintDescription": "an email address, or empty"
+    },
+    "PanelManagesBudget": {
+      "Type": "String",
+      "AllowedValues": [
+        "Yes",
+        "No"
+      ],
+      "Default": "No"
+    }
+  },
+  "Rules": {
+    "BudgetNeedsEmail": {
+      "RuleCondition": {
+        "Fn::Not": [
+          {
+            "Fn::Equals": [
+              {
+                "Ref": "MonthlyBudgetUsd"
+              },
+              "0"
+            ]
+          }
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "BudgetEmail"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "A budget above 0 needs an email address for its alerts."
+        }
+      ]
     }
   },
   "Conditions": {
@@ -98,6 +170,196 @@
           "Ref": "CreateWatchRole"
         },
         "Yes"
+      ]
+    },
+    "BudgetRegionsA": {
+      "Fn::Or": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "us-east-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "us-east-2"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "us-west-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "us-west-2"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ca-central-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "sa-east-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "eu-central-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "eu-west-1"
+          ]
+        }
+      ]
+    },
+    "BudgetRegionsB": {
+      "Fn::Or": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "eu-west-2"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "eu-west-3"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ap-south-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ap-northeast-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ap-northeast-2"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ap-southeast-1"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AWS::Region"
+            },
+            "ap-southeast-2"
+          ]
+        }
+      ]
+    },
+    "CanBudgetHere": {
+      "Fn::Or": [
+        {
+          "Condition": "BudgetRegionsA"
+        },
+        {
+          "Condition": "BudgetRegionsB"
+        }
+      ]
+    },
+    "HasBudgetAmount": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "MonthlyBudgetUsd"
+            },
+            "0"
+          ]
+        }
+      ]
+    },
+    "HasBudgetEmail": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "BudgetEmail"
+            },
+            ""
+          ]
+        }
+      ]
+    },
+    "PanelBudget": {
+      "Fn::Equals": [
+        {
+          "Ref": "PanelManagesBudget"
+        },
+        "Yes"
+      ]
+    },
+    "StackBudget": {
+      "Fn::And": [
+        {
+          "Condition": "CanBudgetHere"
+        },
+        {
+          "Condition": "HasBudgetAmount"
+        },
+        {
+          "Condition": "HasBudgetEmail"
+        },
+        {
+          "Fn::Not": [
+            {
+              "Condition": "PanelBudget"
+            }
+          ]
+        }
       ]
     }
   },
@@ -883,6 +1145,213 @@
         ]
       }
     },
+    "BudgetAdminRole": {
+      "Type": "AWS::IAM::Role",
+      "Condition": "PanelBudget",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "${AWS::StackName}-budget-admin"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Fn::Sub": [
+            "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Federated\":\"${PanelIdentityProvider}\"},\"Action\":[\"sts:AssumeRoleWithWebIdentity\"],\"Condition\":{\"StringEquals\":{\"${PanelHost}:aud\":\"sts.amazonaws.com\",\"${PanelHost}:sub\":\"burstdeck:budget\"}}}]}",
+            {
+              "PanelHost": {
+                "Fn::Select": [
+                  1,
+                  {
+                    "Fn::Split": [
+                      "https://",
+                      {
+                        "Ref": "PanelUrl"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "this-budget",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "ThisBudgetOnly",
+                  "Effect": "Allow",
+                  "Action": [
+                    "budgets:ViewBudget",
+                    "budgets:ModifyBudget",
+                    "budgets:TagResource",
+                    "budgets:ListTagsForResource"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly"
+                  }
+                },
+                {
+                  "Sid": "AddTheStopOnce",
+                  "Effect": "Allow",
+                  "Action": [
+                    "budgets:CreateBudgetAction",
+                    "budgets:DescribeBudgetAction",
+                    "budgets:DescribeBudgetActionsForBudget"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:budgets::${AWS::AccountId}:budget/${AWS::StackName}-monthly/action/*"
+                    }
+                  ]
+                },
+                {
+                  "Sid": "HandTheStopRoleToBudgetsOnly",
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "BudgetActionRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "budgets.amazonaws.com"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "burstdeck:managed",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "MonthlyBudget": {
+      "Type": "AWS::Budgets::Budget",
+      "Condition": "StackBudget",
+      "Properties": {
+        "Budget": {
+          "BudgetName": {
+            "Fn::Sub": "${AWS::StackName}-monthly"
+          },
+          "BudgetType": "COST",
+          "TimeUnit": "MONTHLY",
+          "BudgetLimit": {
+            "Amount": {
+              "Ref": "MonthlyBudgetUsd"
+            },
+            "Unit": "USD"
+          },
+          "CostTypes": {
+            "IncludeCredit": false,
+            "IncludeRefund": false
+          }
+        },
+        "NotificationsWithSubscribers": [
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 50,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 80,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "NotificationType": "ACTUAL",
+              "ComparisonOperator": "GREATER_THAN",
+              "Threshold": 100,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "SubscriptionType": "EMAIL",
+                "Address": {
+                  "Ref": "BudgetEmail"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "BudgetStopAction": {
+      "Type": "AWS::Budgets::BudgetsAction",
+      "Condition": "StackBudget",
+      "Properties": {
+        "BudgetName": {
+          "Ref": "MonthlyBudget"
+        },
+        "NotificationType": "ACTUAL",
+        "ActionType": "APPLY_IAM_POLICY",
+        "ActionThreshold": {
+          "Type": "PERCENTAGE",
+          "Value": 100
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "BudgetActionRole",
+            "Arn"
+          ]
+        },
+        "ApprovalModel": "AUTOMATIC",
+        "Definition": {
+          "IamActionDefinition": {
+            "PolicyArn": {
+              "Ref": "BudgetDenyPolicy"
+            },
+            "Roles": [
+              {
+                "Ref": "StartRole"
+              }
+            ]
+          }
+        },
+        "Subscribers": [
+          {
+            "Type": "EMAIL",
+            "Address": {
+              "Ref": "BudgetEmail"
+            }
+          }
+        ]
+      }
+    },
     "SpotServiceRole": {
       "Type": "AWS::IAM::ServiceLinkedRole",
       "Condition": "CreateSpot",
@@ -897,8 +1366,33 @@
       "Description": "Paste this whole line into your panel's setup screen.",
       "Value": {
         "Fn::Sub": [
-          "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName}",
+          "region=${AWS::Region};regions=${AllowedRegions};start=${StartArn};control=${ControlArn};bucket=${ResultsBucket};profile=${ProfileArn};budget=${AWS::StackName}-monthly;stack=${AWS::StackName};budgetHere=${BudgetHere};budgetAdmin=${BudgetAdmin};budgetUsd=${MonthlyBudgetUsd};budgetEmail=${BudgetEmail}",
           {
+            "BudgetHere": {
+              "Fn::If": [
+                "StackBudget",
+                "stack",
+                {
+                  "Fn::If": [
+                    "CanBudgetHere",
+                    "skipped",
+                    "unsupported-region"
+                  ]
+                }
+              ]
+            },
+            "BudgetAdmin": {
+              "Fn::If": [
+                "PanelBudget",
+                {
+                  "Fn::GetAtt": [
+                    "BudgetAdminRole",
+                    "Arn"
+                  ]
+                },
+                "none"
+              ]
+            },
             "AllowedRegions": {
               "Fn::Join": [
                 ",",

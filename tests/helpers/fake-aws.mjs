@@ -16,6 +16,7 @@ const VALUES = {
   "ResultsBucket.Arn": "arn:aws:s3:::bd-results", "StartRole.Arn": `arn:aws:iam::${ACC}:role/bd-start`,
   PanelUrl: PANEL, PanelIdentityProvider: `arn:aws:iam::${ACC}:oidc-provider/deck.example.com`,
   BudgetDenyPolicy: `arn:aws:iam::${ACC}:policy/bd-budget-stop`,
+  "BudgetActionRole.Arn": `arn:aws:iam::${ACC}:role/bd-budget-action`,
 };
 const tpl = JSON.parse(readFileSync(new URL("../../infra/burstdeck.json", import.meta.url), "utf8"));
 const props = (id) => resolve(tpl.Resources[id].Properties, VALUES);
@@ -24,7 +25,13 @@ export const POLICIES = {
   control: props("ControlRole").Policies.map((p) => p.PolicyDocument),
   budgetStop: props("BudgetDenyPolicy").PolicyDocument,
   watch: props("WatchRole").Policies.map((p) => p.PolicyDocument),
+  budget: props("BudgetAdminRole").Policies.map((p) => p.PolicyDocument),
 };
+/** A newer stack where the panel manages the budget (PanelManagesBudget = Yes), in a region without CloudFormation budgets. */
+export const CONNECTION_PANEL_BUDGET = `${[
+  `region=${REGION}`, `regions=${REGIONS.join(",")}`, `start=arn:aws:iam::${ACC}:role/bd-start`, `control=arn:aws:iam::${ACC}:role/bd-control`,
+  "bucket=bd-results", `profile=arn:aws:iam::${ACC}:instance-profile/bd-server`, "budget=bd-monthly", "stack=bd",
+].join(";")};budgetHere=skipped;budgetAdmin=arn:aws:iam::${ACC}:role/bd-budget-admin;budgetUsd=20;budgetEmail=me@example.com`;
 export const CONNECTION = [
   `region=${REGION}`, `regions=${REGIONS.join(",")}`, `start=arn:aws:iam::${ACC}:role/bd-start`, `control=arn:aws:iam::${ACC}:role/bd-control`,
   "bucket=bd-results", `profile=arn:aws:iam::${ACC}:instance-profile/bd-server`, "budget=bd-monthly", "stack=bd",
@@ -143,6 +150,7 @@ export class FakeAws {
   policiesOf(session) {
     if (session.role === "start") return [...POLICIES.start, ...(this.budgetStopAttached ? [POLICIES.budgetStop] : [])];
     if (session.role === "watch") return POLICIES.watch;
+    if (session.role === "budget") return POLICIES.budget;
     return POLICIES.control;
   }
 
@@ -152,7 +160,7 @@ export class FakeAws {
     const claims = await verifyToken(p.get("WebIdentityToken"), keys, { issuer: PANEL, now: this.clock.now() });
     if (!claims) return xmlErr(400, "InvalidIdentityToken", "Couldn't verify the token.");
     const arn = p.get("RoleArn");
-    const role = arn.endsWith("/bd-start") ? "start" : arn.endsWith("/bd-control") ? "control" : arn.endsWith("/bd-watch") && this.watchRole ? "watch" : null;
+    const role = arn.endsWith("/bd-start") ? "start" : arn.endsWith("/bd-control") ? "control" : arn.endsWith("/bd-watch") && this.watchRole ? "watch" : arn.endsWith("/bd-budget-admin") ? "budget" : null;
     if (!role || claims.sub !== `burstdeck:${role}`) return xmlErr(403, "AccessDenied", "Not authorized to perform sts:AssumeRoleWithWebIdentity");
     const tags = claims["https://aws.amazon.com/tags"]?.principal_tags || {};
     if (role === "control" && Object.keys(tags).length) return xmlErr(403, "AccessDenied", "Not authorized to perform sts:TagSession");
@@ -361,14 +369,42 @@ export class FakeAws {
   }
 
   budgets(session, req, target) {
-    const name = req.BudgetName;
+    // The budget as AWS Budgets keeps it: { limit, stop, tags, email, type }. Each call checked against the real policies.
+    const name = req.BudgetName ?? req.Budget?.BudgetName ?? req.NewBudget?.BudgetName ?? (req.ResourceARN || "").split("/").pop();
     const arn = `arn:aws:budgets::${ACC}:budget/${name}`;
-    if (target.endsWith("DescribeBudget")) {
-      if (!this.allowed(session, "budgets:ViewBudget", arn)) return jsonRes({ __type: "AccessDeniedException" }, 400);
-      return this.budget ? jsonRes({ Budget: { BudgetName: name, BudgetLimit: { Amount: this.budget.limit, Unit: "USD" } } }) : jsonRes({ __type: "NotFoundException", Message: "no budget" }, 400);
+    const op = target.split(".").pop();
+    const deny = () => jsonRes({ __type: "AccessDeniedException", Message: "not authorized" }, 400);
+    const missing = () => jsonRes({ __type: "NotFoundException", Message: "no budget" }, 400);
+    this.calls.push(`budgets:${op}`);
+    const need = { DescribeBudget: "ViewBudget", DescribeBudgetActionsForBudget: "DescribeBudgetActionsForBudget", CreateBudget: "ModifyBudget", UpdateBudget: "ModifyBudget",
+      DescribeNotificationsForBudget: "ViewBudget", DescribeSubscribersForNotification: "ViewBudget", UpdateSubscriber: "ModifyBudget", ListTagsForResource: "ListTagsForResource", CreateBudgetAction: "CreateBudgetAction" }[op];
+    const resource = op.includes("Action") ? `${arn}/action/x` : arn;
+    if (!need || !this.allowed(session, `budgets:${need}`, resource)) return deny();
+    const b = this.budget;
+    switch (op) {
+      case "DescribeBudget": return b ? jsonRes({ Budget: { BudgetName: name, BudgetType: "COST", TimeUnit: "MONTHLY", CostTypes: { IncludeCredit: false }, BudgetLimit: { Amount: String(b.limit), Unit: "USD" } } }) : missing();
+      case "DescribeBudgetActionsForBudget": return jsonRes({ Actions: b?.stop ? [{ ActionType: "APPLY_IAM_POLICY", ApprovalModel: "AUTOMATIC", Definition: { IamActionDefinition: { PolicyArn: `arn:aws:iam::${ACC}:policy/bd-budget-stop`, Roles: ["bd-start"] } } }] : [] });
+      case "CreateBudget": {
+        if (b) return jsonRes({ __type: "DuplicateRecordException" }, 400);
+        if (req.ResourceTags?.length && !this.allowed(session, "budgets:TagResource", arn)) return deny();
+        this.budget = { limit: Number(req.Budget.BudgetLimit.Amount), stop: false, email: req.NotificationsWithSubscribers[0].Subscribers[0].Address,
+          tags: Object.fromEntries((req.ResourceTags || []).map((t) => [t.Key, t.Value])), costTypes: req.Budget.CostTypes };
+        return jsonRes({});
+      }
+      case "CreateBudgetAction": {
+        if (!b) return missing();
+        if (!this.allowed(session, "iam:PassRole", req.ExecutionRoleArn, { "iam:PassedToService": "budgets.amazonaws.com" })) return deny();
+        const d = req.Definition.IamActionDefinition;
+        b.stop = req.ApprovalModel === "AUTOMATIC" && d.PolicyArn === `arn:aws:iam::${ACC}:policy/bd-budget-stop` && d.Roles.includes("bd-start") && req.ActionThreshold.ActionThresholdValue === 100;
+        return jsonRes({ ActionId: "a1" });
+      }
+      case "UpdateBudget": if (!b) return missing(); b.limit = Number(req.NewBudget.BudgetLimit.Amount); return jsonRes({});
+      case "ListTagsForResource": return b ? jsonRes({ ResourceTags: Object.entries(b.tags || {}).map(([Key, Value]) => ({ Key, Value })) }) : missing();
+      case "DescribeNotificationsForBudget": return jsonRes({ Notifications: [50, 80, 100].map((t) => ({ NotificationType: "ACTUAL", ComparisonOperator: "GREATER_THAN", Threshold: t, ThresholdType: "PERCENTAGE" })) });
+      case "DescribeSubscribersForNotification": return jsonRes({ Subscribers: b?.email ? [{ SubscriptionType: "EMAIL", Address: b.email }] : [] });
+      case "UpdateSubscriber": b.email = req.NewSubscriber.Address; return jsonRes({});
     }
-    if (!this.allowed(session, "budgets:DescribeBudgetActionsForBudget", `${arn}/action/x`)) return jsonRes({ __type: "AccessDeniedException" }, 400);
-    return jsonRes({ Actions: this.budget?.stop ? [{ ActionType: "APPLY_IAM_POLICY", ApprovalModel: "AUTOMATIC", Definition: { IamActionDefinition: { PolicyArn: `arn:aws:iam::${ACC}:policy/bd-budget-stop`, Roles: ["bd-start"] } } }] : [] });
+    return deny();
   }
 
   iam(session, p) {

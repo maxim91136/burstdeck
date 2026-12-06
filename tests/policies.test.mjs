@@ -15,6 +15,7 @@ const VALUES = {
   "ResultsBucket.Arn": "arn:aws:s3:::bd-results", "StartRole.Arn": `arn:aws:iam::${ACC}:role/bd-start`,
   PanelUrl: "https://deck.example.com", PanelIdentityProvider: `arn:aws:iam::${ACC}:oidc-provider/deck.example.com`,
   BudgetDenyPolicy: `arn:aws:iam::${ACC}:policy/bd-budget-stop`,
+  "BudgetActionRole.Arn": `arn:aws:iam::${ACC}:role/bd-budget-action`,
 };
 const tpl = JSON.parse(readFileSync(new URL("../infra/burstdeck.json", import.meta.url), "utf8"));
 const res = (id) => resolve(tpl.Resources[id].Properties, VALUES);
@@ -230,4 +231,37 @@ test("input files: the start role handles only this run's files; the server read
   assert.equal(evaluate(SERVER, { action: "s3:GetObject", resource: `arn:aws:s3:::bd-results/${mine}` }), "allowed");
   for (const a of ["s3:PutObject", "s3:DeleteObject"]) assert.notEqual(evaluate(SERVER, { action: a, resource: `arn:aws:s3:::bd-results/${mine}` }), "allowed", a);
   assert.notEqual(evaluate(SERVER, { action: "s3:ListBucket", resource: "arn:aws:s3:::bd-results" }), "allowed");
+});
+
+test("budget in the main stack: conditions within CloudFormation's limits, never claimed by both stack and panel", async () => {
+  const { template, BUDGET_REGIONS } = await import("../infra/template.mjs");
+  const t = template();
+  for (const [name, c] of Object.entries(t.Conditions)) {
+    const op = Object.keys(c)[0];
+    if (op === "Fn::Or" || op === "Fn::And") assert.ok(c[op].length >= 2 && c[op].length <= 10, `${name}: ${c[op].length} conditions`);
+  }
+  const regions = [...t.Conditions.BudgetRegionsA["Fn::Or"], ...t.Conditions.BudgetRegionsB["Fn::Or"]].map((e) => e["Fn::Equals"][1]);
+  assert.deepEqual(regions.sort(), [...BUDGET_REGIONS].sort());
+  assert.ok(!regions.includes("eu-north-1"), "CloudFormation has no budgets in Stockholm");
+  assert.equal(t.Resources.MonthlyBudget.Condition, "StackBudget");
+  assert.equal(t.Resources.BudgetStopAction.Condition, "StackBudget");
+  assert.deepEqual(t.Conditions.StackBudget["Fn::And"].at(-1), { "Fn::Not": [{ Condition: "PanelBudget" }] }, "no stack budget when the panel manages it");
+  assert.equal(t.Resources.BudgetAdminRole.Condition, "PanelBudget");
+  assert.equal(t.Parameters.PanelManagesBudget.Default, "No");
+  assert.ok(t.Rules.BudgetNeedsEmail, "an amount without an email is stopped in the form");
+});
+
+test("budget admin role: only this budget, only passing the stop role to AWS Budgets, nothing else", async () => {
+  const { budgetAdminPolicy } = await import("../infra/template.mjs");
+  const P = inline("BudgetAdminRole");
+  void budgetAdminPolicy;
+  const budget = `arn:aws:budgets::${ACC}:budget/bd-monthly`;
+  for (const a of ["budgets:ModifyBudget", "budgets:ViewBudget", "budgets:TagResource", "budgets:ListTagsForResource"]) assert.equal(evaluate(P, { action: a, resource: budget }), "allowed", a);
+  assert.notEqual(evaluate(P, { action: "budgets:ModifyBudget", resource: `arn:aws:budgets::${ACC}:budget/other` }), "allowed", "other budgets");
+  assert.equal(evaluate(P, { action: "budgets:CreateBudgetAction", resource: `${budget}/action/x` }), "allowed");
+  for (const a of ["budgets:DeleteBudgetAction", "budgets:UpdateBudgetAction", "budgets:ExecuteBudgetAction"]) assert.notEqual(evaluate(P, { action: a, resource: `${budget}/action/x` }), "allowed", a);
+  const pass = (service) => evaluate(P, { action: "iam:PassRole", resource: `arn:aws:iam::${ACC}:role/bd-budget-action`, context: { "iam:PassedToService": service } });
+  assert.equal(pass("budgets.amazonaws.com"), "allowed");
+  assert.notEqual(pass("ec2.amazonaws.com"), "allowed");
+  assert.notEqual(evaluate(P, { action: "iam:PassRole", resource: `arn:aws:iam::${ACC}:role/bd-start`, context: { "iam:PassedToService": "budgets.amazonaws.com" } }), "allowed");
 });

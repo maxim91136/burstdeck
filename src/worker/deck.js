@@ -9,7 +9,7 @@
 // "ending" and "stopping" exist because a server needs a minute to save and shut down (Pitfall 10):
 // the panel never shows "finished" while the server still exists.
 import { getType, quote, approvalTerms, TYPE_NAMES, rankPerCore, MARKETS } from "../shared/catalog.js";
-import { DEFAULT_REGIONS } from "../../infra/constants.js";
+import { DEFAULT_REGIONS, BUDGET_TAG } from "../../infra/constants.js";
 import { checkRecipe, normalizeRecipe } from "../shared/recipe.js";
 import { renderUserData, BUCKET, REGION } from "../shared/userdata.js";
 import * as aws from "./aws.js";
@@ -54,6 +54,14 @@ const CONNECTION = {
 /** The watch role sits next to the control role: same account, same stack name, suffix -watch. */
 export const watchRoleArn = (config) => config.control.replace(/-control$/, "-watch");
 
+/** Fields of newer stacks. Older stacks lack them; then the panel behaves as before (budget managed elsewhere). */
+const CONNECTION_OPTIONAL = {
+  budgetHere: /^(stack|skipped|unsupported-region)$/,
+  budgetAdmin: /^(none|arn:aws[a-z-]*:iam::\d{12}:role\/[\w+=,.@-]{1,64})$/,
+  budgetUsd: /^\d{1,6}(\.\d{1,2})?$/,
+  budgetEmail: /^$|^[^@\s;]+@[^@\s;]+\.[^@\s;]+$/,
+};
+
 export function parseConnection(line) {
   const out = {};
   for (const part of String(line || "").trim().split(";")) {
@@ -64,6 +72,7 @@ export function parseConnection(line) {
   const problems = Object.entries(CONNECTION).filter(([k, re]) => !re.test(out[k] || "")).map(([k]) => k);
   if (problems.length) throw new DeckError(400, `This does not look like the PanelConnection output of the Burstdeck stack (check: ${problems.join(", ")}).`);
   const config = Object.fromEntries(Object.keys(CONNECTION).map((k) => [k, out[k]]));
+  for (const [k, re] of Object.entries(CONNECTION_OPTIONAL)) if (out[k] !== undefined && re.test(out[k])) config[k] = out[k];
   config.regions = [...new Set(config.regions.split(","))];
   return config;
 }
@@ -115,7 +124,7 @@ export class Deck {
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
     // round in the middle of a launch can never act on an outdated copy of the state.
-    for (const m of ["connect", "saveRecipe", "deleteRecipe", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend"]) {
+    for (const m of ["connect", "saveRecipe", "deleteRecipe", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend", "budget", "budgetCreate", "budgetChange"]) {
       const fn = this[m].bind(this);
       this[m] = (...args) => this.exclusive(() => fn(...args));
     }
@@ -163,7 +172,7 @@ export class Deck {
     if (c && Date.parse(c.expiration) - this.ctx.now().getTime() > minValidMs) return c;
     const token = await mintToken(await this.key(), { issuer: this.issuer, kind, ...tags, now: this.ctx.now() });
     const creds = await aws.assumeRole(this.ctx, {
-      region: config.region, roleArn: kind === "start" ? config.start : kind === "watch" ? watchRoleArn(config) : config.control, token,
+      region: config.region, roleArn: kind === "start" ? config.start : kind === "watch" ? watchRoleArn(config) : kind === "budget" ? config.budgetAdmin : config.control, token,
       session: kind === "start" ? `burstdeck-${tags.run}` : `burstdeck-${kind}`,
     });
     if (cacheKey) this.creds.set(cacheKey, creds);
@@ -187,6 +196,12 @@ export class Deck {
       board: s.cache.board || null,
       quotas: s.cache.quotas || null,
       others: s.config ? await this.others.get() : null,
+      budget: s.config ? {
+        ...(s.cache.budget || {}),
+        here: s.config.budgetHere || null, // stack | skipped | unsupported-region; null on stacks from before this
+        panelManages: Boolean(s.config.budgetAdmin && s.config.budgetAdmin !== "none"),
+        suggestUsd: s.config.budgetUsd || null, suggestEmail: s.config.budgetEmail || null,
+      } : null,
     };
   }
 
@@ -713,6 +728,59 @@ export class Deck {
     return s.cache.spend;
   }
 
+  // ---- the budget ----------------------------------------------------------------------------------------
+  /** How the budget stands, for the card. Reading needs only the control role (ViewBudget on this budget). */
+  async budget() { return this.readBudget(); }
+
+  /** Not serialized itself, so the budget changes below can call it while they hold the lock. */
+  async readBudget() {
+    const s = await this.load();
+    if (!s.config) throw new DeckError(409, "Connect your AWS account first.");
+    const c = await this.credsFor(s.config, "control");
+    const accountId = s.config.start.split(":")[4];
+    const status = await aws.budgetStatus(this.ctx, c, { accountId, name: s.config.budget, startRoleName: s.config.start.split("/").pop() });
+    s.cache.budget = { ...(status || { limitUsd: null, stop: false }), exists: Boolean(status), at: this.ctx.now().toISOString() };
+    await this.save(s);
+    return s.cache.budget;
+  }
+
+  /** Only with PanelManagesBudget = Yes: the budget with alerts and the emergency stop, made by the panel. */
+  async budgetCreate({ usd, email } = {}) {
+    const s = await this.load();
+    const { cfg, accountId } = budgetAdminOrThrow(s);
+    const amount = checkBudgetUsd(usd), mail = checkBudgetEmail(email);
+    const c = await this.credsFor(cfg, "budget");
+    const name = cfg.budget, stack = cfg.stack;
+    if (await aws.budgetStatus(this.ctx, c, { accountId, name, startRoleName: cfg.start.split("/").pop() })) throw new DeckError(409, "There already is a budget. Change it instead.");
+    await aws.createBudget(this.ctx, c, { accountId, name, usd: amount, email: mail, tag: { key: BUDGET_TAG.key, value: BUDGET_TAG.panel } });
+    await aws.createBudgetStop(this.ctx, c, {
+      accountId, name, email: mail, startRoleName: cfg.start.split("/").pop(),
+      actionRoleArn: `arn:aws:iam::${accountId}:role/${stack}-budget-action`, stopPolicyArn: `arn:aws:iam::${accountId}:policy/${stack}-budget-stop`,
+    });
+    const b = await this.readBudget();
+    if (!b.stop) throw new DeckError(502, "The budget was created, but AWS does not show the emergency stop on it. Run the setup check.");
+    return b;
+  }
+
+  /** Only with PanelManagesBudget = Yes and only for a budget the panel made: amount and alert email. */
+  async budgetChange({ usd, email, confirmRaise = false } = {}) {
+    const s = await this.load();
+    const { cfg, accountId } = budgetAdminOrThrow(s);
+    const c = await this.credsFor(cfg, "budget");
+    const name = cfg.budget;
+    const now = await aws.budgetStatus(this.ctx, c, { accountId, name, startRoleName: cfg.start.split("/").pop() });
+    if (!now) throw new DeckError(404, "There is no budget yet. Create it first.");
+    const tags = await aws.budgetTags(this.ctx, c, { accountId, name });
+    if (tags[BUDGET_TAG.key] !== BUDGET_TAG.panel) throw new DeckError(409, "This budget belongs to a CloudFormation stack. Change the amount there, or the next stack update would undo it.");
+    if (usd !== undefined) {
+      const amount = checkBudgetUsd(usd);
+      if (amount > Number(now.limitUsd) && confirmRaise !== true) throw new DeckError(409, "Raising the budget needs the same confirmation as a start.", { needsConfirm: true, fromUsd: now.limitUsd, toUsd: amount });
+      await aws.setBudgetAmount(this.ctx, c, { accountId, name, usd: amount });
+    }
+    if (email !== undefined) await aws.setBudgetEmail(this.ctx, c, { accountId, name, email: checkBudgetEmail(email) });
+    return this.readBudget();
+  }
+
   /** The setup check: everything a first start needs, tested before the first real tap. */
   async setupCheck() {
     const s = await this.load();
@@ -750,11 +818,20 @@ export class Deck {
     await step(add, "budget", async () => {
       const accountId = s.config.start.split(":")[4];
       const g = await aws.budgetGuard(this.ctx, c, { accountId, name: s.config.budget });
-      if (!g) return `Missing: no budget "${s.config.budget}" yet. Create it with burstdeck-budget.json, or in the AWS Budgets console (see the guide).`;
+      if (!g) {
+        const panel = s.config.budgetAdmin && s.config.budgetAdmin !== "none";
+        if (panel) return "Missing: no budget yet. Create it in the panel, card Budget.";
+        if (s.config.budgetHere === "unsupported-region") return "Missing: CloudFormation has no budgets in this region. Create the budget with the small budget template in us-east-1 (N. Virginia); it counts the whole account.";
+        if (s.config.budgetHere === "skipped") return "Missing: no budget yet. Set a monthly amount and email in the stack (update it), or use the small budget template.";
+        return `Missing: no budget "${s.config.budget}" yet. Create it with burstdeck-budget.json, or in the AWS Budgets console (see the guide).`;
+      }
       const startRole = s.config.start.split("/").pop();
       const stop = g.actions.find((x) => x.type === "APPLY_IAM_POLICY" && x.roles.includes(startRole) && /budget-stop$/.test(x.policy || "") && x.approval === "AUTOMATIC");
       return stop ? `${g.limitUsd} USD per month; at 100 % AWS blocks new starts automatically.` : `Missing: the budget exists (${g.limitUsd} USD) but has no automatic stop for ${startRole}.`;
     });
+    await step(add, "budget-panel", async () => (s.config.budgetAdmin && s.config.budgetAdmin !== "none"
+      ? "On: the panel can change the budget, and so could a faulty or misused panel. For more protection set PanelManagesBudget = No in the stack."
+      : "Off: only you in AWS can change the budget."));
     await step(add, "spot-role", async () => (await aws.roleExists(this.ctx, c, "AWSServiceRoleForEC2Spot")) || "Missing. Only needed for Spot: update the stack with 'Create the Spot service role' = Yes.");
     await step(add, "private-code", async () => {
       // Stacks from before private code lack the right to put a run's code archive into the bucket.
@@ -791,6 +868,7 @@ async function step(add, id, fn) {
     const v = await fn();
     if (v === true) { add(id, true, "ok"); return true; }
     if (typeof v === "string" && /^(No |Missing|0 vCPU|The (start|control) role can|dry run started)/.test(v)) { add(id, false, v); return false; }
+    if (typeof v === "string" && /^On: the panel can change the budget/.test(v)) { add(id, "warn", v); return true; }
     add(id, true, v);
     return true;
   } catch (e) {
@@ -814,4 +892,21 @@ function inputProblem(p) {
   if (p.problem === "empty") return `${p.name} is empty.`;
   if (p.problem === "tooMany") return `That would be ${p.count} files. At most ${INPUT_LIMITS.maxFiles} per run.`;
   return `That would be ${fmtBytes(p.bytes)} together. At most ${INPUT_LIMITS.maxTotalBytes / 1024 ** 3} GB per run.`;
+}
+
+/** The panel may change the budget only when the stack said so (PanelManagesBudget = Yes). */
+function budgetAdminOrThrow(s) {
+  if (!s.config) throw new DeckError(409, "Connect your AWS account first.");
+  if (!s.config.budgetAdmin || s.config.budgetAdmin === "none") throw new DeckError(403, "The panel may not change the budget. That needs PanelManagesBudget = Yes in the stack.");
+  return { cfg: s.config, accountId: s.config.start.split(":")[4] };
+}
+function checkBudgetUsd(usd) {
+  const n = Number(usd);
+  if (!Number.isFinite(n) || n < 1 || n > 100000 || Math.round(n * 100) !== n * 100) throw new DeckError(400, "The budget: a number of US dollars from 1 to 100000.");
+  return n;
+}
+function checkBudgetEmail(email) {
+  const e = String(email || "").trim();
+  if (!/^[^@\s;]+@[^@\s;]+\.[^@\s;]+$/.test(e) || e.length > 200) throw new DeckError(400, "The alert email does not look like an email address.");
+  return e;
 }

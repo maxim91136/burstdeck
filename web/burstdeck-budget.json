@@ -11,7 +11,7 @@
           "default": "Monthly budget in USD for this whole AWS account (AWS counts everything, not only Burstdeck). At 100 % no new server can start."
         },
         "BudgetEmail": {
-          "default": "Email for budget alerts (50, 80, 100 %). AWS first sends a confirmation email."
+          "default": "Email for budget alerts (50, 80, 100 %)."
         }
       }
     }
