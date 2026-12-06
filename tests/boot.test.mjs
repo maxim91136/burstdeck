@@ -234,6 +234,7 @@ test("input files: fetched by the manifest, checked, read-only for the job, not 
   });
   assert.equal(s.status.phase, "done", s.log);
   assert.ok(s.calls.some((c) => c.startsWith(`aws s3 cp s3://bd-results/inputs/run0001abc-${"d".repeat(32)}/.manifest.json inputs.json`)));
+  assert.match(s.log, /input files: 2 ready in inputs\/, read only, checksums match: a\.csv b\.bin/, "the log says the files arrived");
   const out = join(s.dir, "x"); mkdirSync(out);
   execFileSync("tar", ["-xzf", s.results, "-C", out]);
   assert.equal(readFileSync(join(out, "results/copy.csv"), "utf8"), "1,2,3\n");

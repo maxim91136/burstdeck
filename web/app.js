@@ -350,13 +350,14 @@ function inputsBox(r) {
   }).join("");
   const going = (u.queue || []).map((q, i) => `<li class="in-going"><span class="in-name">${esc(q.name)}</span><span class="in-size">${fmtSize(q.file.size)}</span>
       <span class="in-progress" id="${i === 0 && u.active ? `inprog-${r.id}` : ""}">${i === 0 && u.active ? `${u.pct ?? 0} %` : T.inputsQueued}</span></li>`).join("");
-  return `<div class="ticket-inputs">
+  return `<div class="ticket-inputs" data-id="${r.id}">
     <h4>${T.inputsTitle}</h4>
     <ul class="in-hints">${T.inputsHints.map((h) => `<li>${esc(h)}</li>`).join("")}${list.some((f) => isPacked(f.name)) ? `<li>${esc(T.inputsPacked)}</li>` : ""}${preview ? `<li>${esc(T.inputsDemo)}</li>` : ""}</ul>
     ${rows || going ? `<ul class="in-list">${rows}${going}</ul>` : ""}
     ${need > r.diskGiB ? `<p class="in-error" role="alert">${esc(T.inputsDisk(need, r.diskGiB))}</p>` : ""}
     ${(u.errors || []).length ? `<ul class="in-error" role="alert">${u.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
     <label class="key light in-choose ${u.active ? "is-off" : ""}"><input type="file" multiple class="in-file" data-id="${r.id}" ${u.active ? "disabled" : ""}>${T.inputsChoose}</label>
+    <p class="in-drop-hint">${esc(T.inputsDropHint)}</p>
   </div>`;
 }
 
@@ -1178,6 +1179,28 @@ wide.addEventListener("change", () => { open.clear(); if (state) render(); });
 main.addEventListener("change", (e) => {
   if (e.target.id === "rf-type") { readDraft(); render(); }
   if (e.target.classList?.contains("in-file") && e.target.files?.length) addInputs(e.target.dataset.id, [...e.target.files]);
+});
+// Files dragged onto "Input files" go up like chosen ones. Anywhere else the drop is caught, so the
+// browser does not open the file in place of the panel (that is what a drop did before).
+const dropBox = (e) => e.target.closest?.(".ticket-inputs");
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+window.addEventListener("dragover", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  const box = dropBox(e);
+  e.dataTransfer.dropEffect = box && !uploads.get(box.dataset.id)?.active ? "copy" : "none";
+  document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b !== box && b.classList.remove("is-drop"));
+  box?.classList.add("is-drop");
+});
+window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b.classList.remove("is-drop")); });
+window.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b.classList.remove("is-drop"));
+  const box = dropBox(e);
+  if (!box) { toast(T.inputsDropElsewhere); return; }
+  const files = [...e.dataTransfer.files];
+  if (files.length) addInputs(box.dataset.id, files);
 });
 // Enter in a token field takes the token, like the button next to it.
 main.addEventListener("keydown", (e) => {

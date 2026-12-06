@@ -183,6 +183,7 @@ for f in json.load(open(sys.argv[1]))["files"]:
   # Readable for the job, not changeable: owner root, group runner, no write for anyone but root.
   chown -R root:runner "$IN" && chmod 0550 "$IN" && chmod 0440 "$IN"/* || finish failed "" "could not protect the input files"
   BURSTDECK_INPUTS="$(cd "$IN" && pwd)"; export BURSTDECK_INPUTS
+  log "input files: $(wc -l < inputs.txt) ready in inputs/, read only, checksums match: $(cut -d' ' -f1 inputs.txt | tr '\n' ' ')"
 fi
 
 # --- the job ----------------------------------------------------------------------------------------
