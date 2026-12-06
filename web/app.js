@@ -73,6 +73,9 @@ function toast(text, tone = "") {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, tone === "fault" ? 9000 : 4000);
 }
 
+/** The server reports in lower case ("setup command failed"); a sentence on the page starts upper case. */
+const sentenceCase = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 /** A message of the panel in the page's language (the panel itself answers in English). */
 const say = (msg) => (lang === "de" ? deMessage(msg) : String(msg ?? ""));
 
@@ -646,7 +649,7 @@ function othersCard(o) {
 
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
-  const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
+  const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}${!r.error && r.detail && r.state !== "done" ? `. ${esc(sentenceCase(say(r.detail)))}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
       ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`;
   // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.

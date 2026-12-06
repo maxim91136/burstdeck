@@ -39,6 +39,13 @@ test("every message of the panel has a German version", () => {
   assert.deepEqual(missing, []);
 });
 
+test("every reason the server gives for the end of a job has a German version", () => {
+  const boot = readFileSync(new URL("../server/boot.sh", import.meta.url), "utf8");
+  const reasons = [...boot.matchAll(/finish [a-z]+ "[^"]*" "([^"]+)"/g)].map((m) => m[1].replace(/\$[A-Za-z_]+/g, "7"));
+  assert.ok(reasons.length >= 15, `found ${reasons.length}`);
+  assert.deepEqual(reasons.filter((r) => deMessage(r) === r), []);
+});
+
 test("German messages keep the values the panel filled in", () => {
   assert.equal(deMessage("GitHub answered with HTTP 502."), "GitHub hat mit HTTP 502 geantwortet.");
   assert.equal(deMessage("messung.csv has 240.0 MB. At most 100 MB per file."), "messung.csv hat 240.0 MB. Höchstens 100 MB je Datei.");
