@@ -185,6 +185,8 @@ test("setup check: says when the stack is older than input files", async () => {
   const { deck, aws } = await privateDeck();
   let c = await deck.setupCheck();
   assert.equal(c.checks.find((x) => x.id === "input-files").ok, true, JSON.stringify(c.checks));
+  assert.equal(aws.uploads.size, 0, "the probe uploads were aborted");
+  assert.ok(![...aws.s3.keys()].some((k) => /\/(inputs|code)\/check/.test(k)), "the check left nothing in the bucket");
   const policiesOf = aws.policiesOf.bind(aws);
   aws.policiesOf = (s) => policiesOf(s).map((p) => ({ ...p, Statement: p.Statement.filter((st) => st.Sid !== "InputsOfThisRunOnly") }));
   c = await deck.setupCheck();

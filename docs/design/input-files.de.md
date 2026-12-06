@@ -44,7 +44,7 @@ Die Dateien gehören zum Lauf, nicht zum gespeicherten Job. Der nächste Lauf f�
 - Die Liste geht in die Bedingungen (`terms`) ein. Das Pult bestätigt die Bedingungen **einmal, wenn die Warteschlange leer ist**, nicht nach jeder Datei. Bis dahin ist die Klappe gesperrt (wie heute bei „Preis wird bestätigt“).
 - Bei der Freigabe schreibt das Pult die Liste als `inputs/<runId>-<hex>/.manifest.json` in den Bucket. In die Startdaten kommen nur deren Schlüssel und **eine** SHA-256 über das Manifest. So bleiben die Startdaten klein, egal wie viele Dateien. (Heute sind sie etwa 7,4 KB, die Grenze von AWS liegt bei 16 KB.)
 - Bei der Freigabe prüft das Pult mit `HeadObject` jede Datei: da, gleiche Größe. Fehlt eine, startet nichts, und das Ticket sagt welche.
-- Gibt es Dateien, prüft das Pult, ob die Platte reicht: Dateien + Code + 4 GB Puffer ≤ `diskGiB`. Sonst Hinweis, die Platte im Job größer zu wählen.
+- Gibt es Dateien, prüft das Pult, ob die Platte reicht: 4 GB (Ubuntu, Code) + Dateien + noch einmal so viel Platz wie die Dateien ≤ `diskGiB`. Eine kleine Datei passt so auf die üblichen 8 GB. Sonst Hinweis, die Platte im Job größer zu wählen.
 
 ## Auf dem Server
 

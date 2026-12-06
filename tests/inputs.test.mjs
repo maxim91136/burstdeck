@@ -24,7 +24,9 @@ test("names and limits: the message names the file and the limit", () => {
   const eleven = Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.bin`, bytes: 99 * MB }));
   assert.deepEqual(checkInputs([], eleven).map((p) => p.problem), ["totalTooLarge"]);
   assert.deepEqual(checkInputs([{ name: "a.bin", bytes: 90 * MB }], [{ name: "a.bin", bytes: 10 }]), [], "same name replaces");
-  assert.equal(diskNeededGiB([{ bytes: 1024 ** 3 }]), 9);
+  assert.equal(diskNeededGiB([{ bytes: 1024 }]), 5, "a small file fits on the usual 8 GB");
+  assert.equal(diskNeededGiB([{ bytes: 2 * 1024 ** 3 }]), 8);
+  assert.equal(diskNeededGiB([{ bytes: 1024 ** 3 }, { bytes: 1024 ** 3 + 1 }]), 9, "rounds up");
 });
 
 async function setup() {

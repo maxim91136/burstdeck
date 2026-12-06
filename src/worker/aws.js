@@ -405,6 +405,20 @@ export async function deleteObject(ctx, creds, region, bucket, key) {
   await s3Send(ctx, creds, region, "DELETE", objectUrl(bucket, region, key));
 }
 
+/**
+ * Tests whether these credentials may write `key`, without leaving anything behind: starts a multipart
+ * upload (that needs s3:PutObject) and aborts it at once. True when allowed, false on AccessDenied.
+ * A real test instead of the IAM simulator, which cannot fill ${aws:PrincipalTag/...} in resource names.
+ */
+export async function probeWrite(ctx, creds, region, bucket, key) {
+  let r;
+  try { r = await s3Send(ctx, creds, region, "POST", objectUrl(bucket, region, key, "?uploads")); }
+  catch (e) { if (e?.code === "AccessDenied") return false; throw e; }
+  const uploadId = text(parseXml(await r.text()), "UploadId");
+  if (uploadId) await s3Send(ctx, creds, region, "DELETE", objectUrl(bucket, region, key, `?uploadId=${encodeURIComponent(uploadId)}`)).catch(() => {}); // else the lifecycle aborts it after a day
+  return true;
+}
+
 /** Sizes of the objects under a prefix, by key: one request for up to 1000 objects (enough for 20 files). */
 export async function listSizes(ctx, creds, region, bucket, prefix) {
   const url = `https://${bucket}.s3.${region}.amazonaws.com/?list-type=2&prefix=${encodeURIComponent(prefix)}&max-keys=1000`;

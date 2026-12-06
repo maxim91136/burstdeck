@@ -833,19 +833,25 @@ export class Deck {
       ? "On: the panel can change the budget, and so could a faulty or misused panel. For more protection set PanelManagesBudget = No in the stack."
       : "Off: only you in AWS can change the budget."));
     await step(add, "spot-role", async () => (await aws.roleExists(this.ctx, c, "AWSServiceRoleForEC2Spot")) || "Missing. Only needed for Spot: update the stack with 'Create the Spot service role' = Yes.");
+    // Real tests with the start role, as an upload does it: the IAM simulator cannot fill the run tag
+    // into resource names and answered "missing" on stacks that had the right. Nothing stays behind.
+    const probeRun = `check${newId()}`.slice(0, 16);
+    const probeCreds = () => this.credsFor(s.config, "start", { run: probeRun, type: "c7a.medium", region: s.config.region });
+    const denied = (e) => e?.code === "AccessDenied";
     await step(add, "private-code", async () => {
-      // Stacks from before private code lack the right to put a run's code archive into the bucket.
-      const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["s3:PutObject"],
-        resourceArns: [`arn:aws:s3:::${s.config.bucket}/code/check0000-${"0".repeat(32)}.tar.gz`],
-        contextEntries: [{ key: "aws:PrincipalTag/run", value: "check0000" }] });
-      return res[0]?.decision === "allowed" || "Missing. Only needed for private repositories: update the stack in CloudFormation with the current template.";
+      const ok = await aws.probeWrite(this.ctx, await probeCreds(), s.config.region, s.config.bucket, `code/${probeRun}-${randomHex(16)}.tar.gz`);
+      return ok || "Missing. Only needed for private repositories: update the stack in CloudFormation with the current template.";
     });
     await step(add, "input-files", async () => {
-      // Stacks from before input files lack the right to put a run's files into the bucket.
-      const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["s3:PutObject", "s3:DeleteObject"],
-        resourceArns: [`arn:aws:s3:::${s.config.bucket}/inputs/check0000-${"0".repeat(32)}/data.csv`],
-        contextEntries: [{ key: "aws:PrincipalTag/run", value: "check0000" }] });
-      return res.every((r) => r.decision === "allowed") || "Missing. Only needed for input files: update the stack in CloudFormation with the current template.";
+      const missing = "Missing. Only needed for input files: update the stack in CloudFormation with the current template.";
+      const creds = await probeCreds();
+      const prefix = `inputs/${probeRun}-${randomHex(16)}`;
+      if (!(await aws.probeWrite(this.ctx, creds, s.config.region, s.config.bucket, `${prefix}/probe`))) return missing;
+      try {
+        await aws.listSizes(this.ctx, creds, s.config.region, s.config.bucket, `${prefix}/`);
+        await aws.deleteObject(this.ctx, creds, s.config.region, s.config.bucket, `${prefix}/probe`); // nothing there: only the right is tested
+      } catch (e) { if (denied(e)) return missing; throw e; }
+      return true;
     });
     await step(add, "start-role-is-narrow", async () => {
       const res = await aws.simulate(this.ctx, c, { roleArn: s.config.start, actions: ["ec2:TerminateInstances", "iam:CreateUser", "ec2:AuthorizeSecurityGroupIngress", "s3:GetObject"] });

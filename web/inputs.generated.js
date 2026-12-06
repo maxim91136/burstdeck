@@ -8,7 +8,7 @@ export const INPUT_LIMITS = {
   maxFiles: 20,
   maxTotalBytes: 1024 * 1024 * 1024,
   staleHours: 60, // the bucket deletes after 3 days (rounded to midnight UTC); the panel stops trusting a file earlier
-  spareGiB: 4, // room left on the disk besides code and files
+  baseGiB: 4, // Ubuntu itself, the code and a little room to work
 };
 
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
@@ -45,10 +45,13 @@ export function checkInputs(existing, incoming) {
   return p;
 }
 
-/** The smallest disk that holds code, the files and some room to work. */
+/**
+ * The smallest disk that holds Ubuntu, the code and the files, with as much room again as the files take
+ * (for unpacking or a copy). Grows with the files: a 1 KB file fits on the usual 8 GB, 2 GB of files need 8 GB.
+ */
 export function diskNeededGiB(inputs) {
   const bytes = (inputs || []).reduce((a, f) => a + f.bytes, 0);
-  return Math.ceil(bytes / 1024 ** 3 + INPUT_LIMITS.spareGiB + 4); // + 4 GiB for Ubuntu itself and the code
+  return Math.ceil(INPUT_LIMITS.baseGiB + 2 * bytes / 1024 ** 3);
 }
 
 /** True when a file was put in the bucket so long ago that it may be gone by the time the server fetches it. */
