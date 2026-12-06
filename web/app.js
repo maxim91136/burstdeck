@@ -45,6 +45,26 @@ const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
 const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
 const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${r.quote?.cores === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
 
+// ---------- why a start failed, in the page's language ----------
+const QUOTA_CODES = ["VcpuLimitExceeded", "MaxSpotInstanceCountExceeded"];
+const quotaUrl = (region) => `https://${region}.console.aws.amazon.com/servicequotas/home/services/ec2/quotas`;
+
+/** Servers the panel can see that hold cores in the same region and market as a failed run. */
+function quotaHolders(r) {
+  return (state.others?.servers || []).filter((sv) => sv.region === r.region && sv.market === r.market && ["running", "pending"].includes(sv.state))
+    .map((sv) => sv.name || sv.type);
+}
+
+/** Short words for a failed start; the long version with the link is in the past runs. */
+function failText(r, { long = false } = {}) {
+  if (!QUOTA_CODES.includes(r.errorCode)) return esc(r.error || "");
+  const t = T.quotaNoRoom({ where: place(r.region), spot: r.market === "spot", holders: quotaHolders(r) });
+  if (!long) return esc(t);
+  // One sentence per line, the link to more quota as the last one.
+  return [...L.sentences(t).map((x) => `<span class="sentence">${esc(x)}</span>`),
+    `<span class="sentence">${T.quotaMore(`<a href="${quotaUrl(r.region)}" target="_blank" rel="noopener">${esc(T.quotaLink)}</a>`)}</span>`].join(" ");
+}
+
 function toast(text, tone = "") {
   const t = $("#toast");
   t.setAttribute("role", tone === "fault" ? "alert" : "status");
@@ -622,7 +642,7 @@ function othersCard(o) {
 
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
-  const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error ? `. ${esc(r.error)}` : ""}</p>
+  const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
       ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`;
   // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.
@@ -803,7 +823,7 @@ async function approve(id) {
   const run = state.runs.find((r) => r.id === id);
   try {
     const r = await api(`runs/${id}/approve`, { terms: run.terms, ...(run.recipe?.private ? { githubToken } : {}) });
-    if (r.state === "launch_failed") toast(r.error, "fault"); else toast(preview ? T.demoApproved : T.approved);
+    if (r.state === "launch_failed") { await refresh(); toast(new DOMParser().parseFromString(failText(r), "text/html").body.textContent, "fault"); } else toast(preview ? T.demoApproved : T.approved);
   } catch (e) {
     if (e.data?.needsToken) githubToken = "";
     toast(e.data?.needsToken ? T.tokenNeeded : e.message, "fault");

@@ -71,7 +71,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
       },
       { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), launchedAt: iso(now, -1498), endedAt: iso(now, -1320), spentCentsUpTo: 500 },
       { ...S, id: "smpl0005eeee", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), launchedAt: iso(now, -2998), endedAt: iso(now, -2890), spentCentsUpTo: 187 },
-      { ...S, id: "smpl0006ffff", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit, state: "launch_failed", requestedAt: iso(now, -4400), endedAt: iso(now, -4399), error: lang === "de" ? "Dein vCPU-Kontingent bei AWS ist für diesen Server zu klein." : "Your AWS vCPU quota is too small for this server." },
+      { ...S, id: "smpl0006ffff", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit, state: "launch_failed", region: "eu-north-1", errorCode: "VcpuLimitExceeded", requestedAt: iso(now, -4400), endedAt: iso(now, -4399), error: lang === "de" ? "Dein vCPU-Kontingent bei AWS ist für diesen Server zu klein." : "Your AWS vCPU quota is too small for this server." },
     ],
     board: {
       at: iso(now, -40),

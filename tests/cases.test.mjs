@@ -43,3 +43,14 @@ test("“Get the price” only asks for a price: it never rejects, and it ends i
   assert.match(body, /T\.priceReady\)?; break;/);
   assert.doesNotMatch(body, /reject/);
 });
+
+test("texts: no key at the start of a line is defined twice in one language (a later one silently wins)", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../web/i18n.js", import.meta.url), "utf8");
+  const blocks = src.split(/\n  (?:de|en): \{/).slice(1);
+  assert.equal(blocks.length, 2, "found the language blocks");
+  for (const b of blocks) {
+    const seen = new Set(), twice = [];
+    for (const m of b.matchAll(/^ {4}([a-zA-Z][a-zA-Z0-9]*): /gm)) (seen.has(m[1]) ? twice.push(m[1]) : seen.add(m[1]));
+    assert.deepEqual(twice, [], "defined twice");
+  }
+});

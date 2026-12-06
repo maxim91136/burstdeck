@@ -91,6 +91,8 @@ const TEXT = {
     templateReady: "Beispiel eingetragen. Speichern, dann Preis holen.",
     newRecipe: "Neuer Job", repoLabel: "Link zu deinem Code", checkRepo: "Prüfen",
     repoHint: "Ein Git-Repository, zum Beispiel auf GitHub. Das Pult holt die aktuelle Version und schlägt den Rest vor.",
+    quotaNoRoom: ({ where, spot, holders }) => `Kein Platz: Dein AWS-Kontingent für ${spot ? "Spot-Server" : "normale Server"} in ${where} ist voll. ${holders.length ? `Gerade belegt es: ${holders.join(", ")}.` : "Neue Konten haben anfangs oft nur wenige Kerne frei."} Es ist nichts gestartet und nichts kostet. Hol einen neuen Preis und wähle im Ticket ${spot ? "„Normal“ oder " : ""}eine andere Region${holders.length ? ", oder warte, bis der Server fertig ist" : ""}.`,
+    quotaMore: (link) => `Dauerhaft mehr Kerne: ${link} (die Freigabe durch AWS kann Stunden dauern).`, quotaLink: "Kontingent bei AWS erhöhen",
     inputsTitle: "Eingabedateien",
     inputsHints: [
       "Dateien, die dein Skript braucht, aber nicht ins Git gehören. Auf dem Server liegen sie im Ordner inputs/ neben deinem Code.",
@@ -282,6 +284,8 @@ const TEXT = {
     templateReady: "Example filled in. Save, then get the price.",
     newRecipe: "New job", repoLabel: "Link to your code", checkRepo: "Check",
     repoHint: "A Git repository, for example on GitHub. The panel gets the current version and suggests the rest.",
+    quotaNoRoom: ({ where, spot, holders }) => `No room: your AWS quota for ${spot ? "Spot servers" : "normal servers"} in ${where} is full. ${holders.length ? `Right now it is taken by: ${holders.join(", ")}.` : "New accounts often have only a few cores at first."} Nothing started and nothing costs. Get a new price and choose ${spot ? "“Normal” or " : ""}another region in the ticket${holders.length ? ", or wait until that server is done" : ""}.`,
+    quotaMore: (link) => `For more cores for good: ${link} (AWS approval can take hours).`, quotaLink: "raise the quota at AWS",
     inputsTitle: "Input files",
     inputsHints: [
       "Files your script needs that do not belong in Git. On the server they are in the folder inputs/ next to your code.",

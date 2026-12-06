@@ -553,6 +553,7 @@ export class Deck {
     } catch (e) {
       run.state = "launch_failed";
       run.error = explain(e, { region: run.region });
+      run.errorCode = typeof e?.code === "string" ? e.code.slice(0, 60) : null; // lets the page explain it in its language
       event(run, this.ctx.now().toISOString(), "launch_failed", run.error);
     }
     await this.save(s);

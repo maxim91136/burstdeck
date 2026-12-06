@@ -862,3 +862,7 @@ html[data-skin="bauhaus"] { background: #efe6d0; }
 .in-choose:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .in-choose.is-off { opacity: 0.5; cursor: default; }
 [data-skin="bauhaus"] .ticket-inputs, [data-skin="bauhaus"] .in-error { border-radius: 0; }
+
+/* Why a start failed: its own block under the line, one sentence per line. */
+.fail-why { margin-top: 0.375rem; max-width: 68ch; line-height: 1.5; }
+.fail-why a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
