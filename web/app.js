@@ -271,7 +271,7 @@ function accounts(s) {
 
 function strip(s) {
   const m = s.spend
-    ? `<span class="unit">${T.monthCost(time(s.spend.at))}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
+    ? `<span class="unit">${T.monthCost(time(s.spend.at))}${Number(s.spend.creditsUsd) > 0 ? `<br>${T.creditsPaid(money(Number(s.spend.creditsUsd) * 100))}` : ""}</span><span class="digits">${sevenSeg(Number(s.spend.usd).toFixed(2), { label: `$${s.spend.usd}` })}</span>`
     : `<button class="key" data-act="spend">${T.showMonthCost}</button>`;
   const regions = s.regions && s.regions.length ? s.regions : [s.region];
   const where = T.regionsStrip(regions.length, place(s.region));

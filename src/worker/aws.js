@@ -214,12 +214,21 @@ export async function monthCost(ctx, creds) {
   const d = await jsonCall(ctx, creds, {
     service: "ce", host: "ce.us-east-1.amazonaws.com", region: "us-east-1", target: "AWSInsightsIndexService.GetCostAndUsage",
     payload: {
+      // One request (each costs 0.01 $), split by record type: what was used, and what credits paid of it.
       TimePeriod: { Start: start, End: tomorrow }, Granularity: "MONTHLY", Metrics: ["UnblendedCost"],
-      Filter: { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
+      GroupBy: [{ Type: "DIMENSION", Key: "RECORD_TYPE" }],
     },
   });
-  const amount = d.ResultsByTime?.[0]?.Total?.UnblendedCost?.Amount;
-  return amount === undefined ? null : { usd: amount, from: start, at: now.toISOString(), estimated: d.ResultsByTime[0].Estimated === true };
+  const r = d.ResultsByTime?.[0];
+  if (!r) return null;
+  let cost = 0, credits = 0;
+  for (const g of r.Groups || []) {
+    const v = Number(g.Metrics?.UnblendedCost?.Amount || 0);
+    const type = g.Keys?.[0];
+    if (type === "Credit") credits += v; // negative: what credits paid
+    else if (type !== "Refund") cost += v; // usage, tax, fees: before credits
+  }
+  return { usd: cost.toFixed(2), creditsUsd: (-credits).toFixed(2), from: start, at: now.toISOString(), estimated: r.Estimated === true };
 }
 
 export async function s3Exists(ctx, creds, region, bucket, key) {

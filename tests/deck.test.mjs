@@ -219,7 +219,8 @@ test("setup check: a panel at another address is not trusted by AWS", async () =
 test("month-to-date cost is cached for 6 hours (each call costs money at AWS)", async () => {
   const { deck, aws, clock } = await setup();
   const a = await deck.spend();
-  assert.equal(a.usd, "3.17");
+  assert.equal(a.usd, "3.17", "usage and tax, before credits");
+  assert.equal(a.creditsUsd, "3.17", "what credits paid, as a positive amount");
   await deck.spend();
   assert.equal(aws.calls.filter((c) => c === "sts:AssumeRoleWithWebIdentity").length, 1);
   clock.add(6 * 3600_000 + 1);

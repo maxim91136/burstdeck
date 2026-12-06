@@ -104,7 +104,11 @@ export class FakeAws {
     if (host === "api.pricing.us-east-1.amazonaws.com") return this.pricing(session, JSON.parse(body));
     if (host.startsWith("servicequotas.")) return jsonRes({ Quota: { Value: this.quota[JSON.parse(body).QuotaCode] ?? 0 } });
     if (host.startsWith("ssm.")) return this.ssm(session, { ...JSON.parse(body), region: host.split(".")[1] });
-    if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Total: { UnblendedCost: { Amount: "3.17", Unit: "USD" } }, Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
+    if (host === "ce.us-east-1.amazonaws.com") return this.allowed(session, "ce:GetCostAndUsage") ? jsonRes({ ResultsByTime: [{ Groups: [
+        { Keys: ["Usage"], Metrics: { UnblendedCost: { Amount: "3.07", Unit: "USD" } } },
+        { Keys: ["Tax"], Metrics: { UnblendedCost: { Amount: "0.10", Unit: "USD" } } },
+        { Keys: ["Credit"], Metrics: { UnblendedCost: { Amount: "-3.17", Unit: "USD" } } },
+      ], Estimated: true }] }) : jsonRes({ __type: "AccessDeniedException" }, 400);
     if (host.endsWith(".amazonaws.com") && host.includes(".s3.") && ["PUT", "POST", "DELETE"].includes(init.method)) {
       return this.s3Write(session, host.split(".s3.")[0], decodeURIComponent(u.pathname.slice(1)), u, init);
     }

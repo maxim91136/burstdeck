@@ -305,7 +305,7 @@ details[open] > summary .chev svg { transform: rotate(0deg); }
 .strip .region { font-size: 0.9375rem; color: var(--text-2); }
 .strip .money { display: flex; align-items: center; gap: 0.5rem; }
 .strip .money .digits { height: 24px; }
-.strip .money .unit { font-size: 0.75rem; color: var(--text-2); text-align: right; line-height: 1.25; white-space: nowrap; }
+.strip .money .unit { font-size: 0.75rem; color: var(--text-2); text-align: right; line-height: 1.25; white-space: normal; flex: 1 1 12rem; min-width: 0; }
 .strip .region { white-space: nowrap; }
 @media (max-width: 420px) { .strip { flex-wrap: wrap; row-gap: 0.5rem; } .strip .money { margin-left: auto; } }
 .langs { /* segmented control */
