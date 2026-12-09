@@ -2,11 +2,11 @@
 
 [English version](INSTALL.md)
 
-Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch wir nicht.
+Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch ich nicht.
 
-**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger. Aus unserer Sicht lohnt sich die Stunde.
+**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger. Aus meiner Sicht lohnt sich die Stunde.
 
-**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, sag uns bitte Bescheid: kontakt@burstdeck.dev oder ein Issue auf GitHub.
+**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, sag mir bitte Bescheid: kontakt@burstdeck.dev oder ein Issue auf GitHub.
 
 ## Was du brauchst
 

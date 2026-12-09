@@ -33,7 +33,7 @@ export const GUIDE = {
       p: [
         "Bevor du etwas freigibst, liest das Pult die aktuellen Preise direkt bei AWS: die offizielle Preisliste für normale Server und die Spot-Preise der letzten Minuten. Jeder Preis zeigt, wann er gelesen wurde.",
         "Der Höchstpreis rechnet immer zu deinen Gunsten vorsichtig: höchster Stundenpreis mal volle Laufzeit, dazu Festplatte und öffentliche IP-Adresse, aufgerundet. Läuft der Server kürzer, zahlst du weniger, denn AWS rechnet sekundengenau ab.",
-        "Nicht enthalten sind: Daten, die AWS verlassen oder zwischen Regionen wandern, das Aufbewahren der Ergebnisse nach dem Lauf und Steuern. Das sind bei normalen Aufgaben meist Cent-Beträge, aber wir zeigen nichts, was wir nicht sicher wissen.",
+        "Nicht enthalten sind: Daten, die AWS verlassen oder zwischen Regionen wandern, das Aufbewahren der Ergebnisse nach dem Lauf und Steuern. Das sind bei normalen Aufgaben meist Cent-Beträge, aber das Pult zeigt nichts, was es nicht sicher weiß.",
         "Ein Preis gilt 10 Minuten. Danach holt das Pult einen neuen, bevor du freigeben kannst.",
       ],
     },
@@ -57,7 +57,7 @@ export const GUIDE = {
     {
       h: "Warnungen per E-Mail",
       p: [
-        "Bei 50, 80 und 100 % deines Budgets schickt dir AWS Budgets eine E-Mail. Die kommt direkt von AWS, nicht von Burstdeck. Deine Adresse trägst du selbst bei AWS ein, sie liegt nirgends bei uns.",
+        "Bei 50, 80 und 100 % deines Budgets schickt dir AWS Budgets eine E-Mail. Die kommt direkt von AWS, nicht von Burstdeck. Deine Adresse trägst du selbst bei AWS ein, sie liegt nirgends bei mir.",
         "Wichtig: AWS schickt zuerst eine Bestätigungsmail von einer @aws.com-Adresse. Erst wenn du den Link darin anklickst, kommen die Warnungen an. Der Not-Aus selbst funktioniert auch ohne Mail.",
       ],
     },
@@ -115,7 +115,7 @@ export const GUIDE = {
       p: [
         "Before you approve anything, the panel reads current prices straight from AWS: the official price list for regular servers and the Spot prices of the last minutes. Every price shows when it was read.",
         "The maximum is always cautious in your favour: the highest hourly price times the full time limit, plus disk and public IP address, rounded up. If the server finishes sooner you pay less, because AWS bills by the second.",
-        "Not included: data leaving AWS or moving between regions, keeping results after the run, and taxes. For normal jobs these are usually cents, but we do not show what we cannot know for sure.",
+        "Not included: data leaving AWS or moving between regions, keeping results after the run, and taxes. For normal jobs these are usually cents, but the panel never shows what it cannot know for sure.",
         "A price is valid for 10 minutes. After that the panel gets a fresh one before you can approve.",
       ],
     },
@@ -139,7 +139,7 @@ export const GUIDE = {
     {
       h: "Email alerts",
       p: [
-        "At 50, 80 and 100 % of your budget, AWS Budgets sends you an email. It comes from AWS, not from Burstdeck. You enter your address at AWS yourself; it is not stored anywhere on our side.",
+        "At 50, 80 and 100 % of your budget, AWS Budgets sends you an email. It comes from AWS, not from Burstdeck. You enter your address at AWS yourself; it is not stored anywhere on my side.",
         "Important: AWS first sends a confirmation email from an @aws.com address. Alerts only arrive after you click the link in it. The emergency stop works without any email.",
       ],
     },
