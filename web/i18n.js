@@ -3,7 +3,7 @@
 
 const TEXT = {
   de: {
-    explain: "<span class=\"explain-0\">Für eigene Skripte: Auswertungen, Simulationen, Rendering.</span> Dein Code, <strong>bis zu 192 Kerne und 768 GB RAM</strong>, ein Knopfdruck. <span class=\"explain-2\">Günstigster verfügbarer Preis, Maximum vorher. Job fertig, Server weg, Ergebnisse bleiben.</span>", tagline: "der Rechenknopf für AWS", pageTitle: "Burstdeck – der Rechenknopf für AWS",
+    explain: "<span class=\"explain-0\">Für eigene Skripte: Auswertungen, Simulationen, Rendering.</span> Dein Code, <strong>bis zu 192 Kerne und 768 GB RAM</strong>, ein Knopfdruck. <span class=\"explain-2\">Günstigster verfügbarer Preis, Maximum vorher. Job fertig, Server weg, Ergebnisse bleiben. Läuft im eigenen AWS-Konto, ohne gespeicherte AWS-Zugangsschlüssel, Open Source.</span>", tagline: "der Rechenknopf für AWS", pageTitle: "Burstdeck – der Rechenknopf für AWS",
     previewNote: "Vorschau mit Beispielzahlen: kein echter Preis, Server oder Konto.",
     sound: "Ton",
     labNotConnected: "Labor noch nicht verbunden",
@@ -224,7 +224,7 @@ const TEXT = {
     },
   },
   en: {
-    explain: "<span class=\"explain-0\">For your own scripts: analyses, simulations, rendering.</span> Your code, <strong>up to 192 cores and 768 GB of RAM</strong>, one button. <span class=\"explain-2\">Cheapest available price, maximum shown first. Job done, server gone, only your results stay.</span>", tagline: "the compute button for AWS", pageTitle: "Burstdeck – the compute button for AWS",
+    explain: "<span class=\"explain-0\">For your own scripts: analyses, simulations, rendering.</span> Your code, <strong>up to 192 cores and 768 GB of RAM</strong>, one button. <span class=\"explain-2\">Cheapest available price, maximum shown first. Job done, server gone, only your results stay. Runs in your own AWS account, with no stored AWS access keys, open source.</span>", tagline: "the compute button for AWS", pageTitle: "Burstdeck – the compute button for AWS",
     previewNote: "Preview with sample numbers: no real price, server or account.",
     sound: "Sound",
     labNotConnected: "Lab not connected yet",
