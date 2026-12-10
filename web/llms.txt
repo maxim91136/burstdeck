@@ -16,6 +16,10 @@ Who it is for: tinkerers, researchers and small teams who have their own scripts
 - No stored AWS access keys: the panel is its own OpenID Connect issuer and AWS trusts a short-lived signed token.
 - Narrow roles, a monthly budget with an emergency stop, and a panel behind Cloudflare Access.
 
+## Funding
+
+Applied on 2026-12-09, together with Beweislage, to the AWS Open Source Credits program (10,000 USD in credits for 12 months). Receipt confirmed, no decision yet.
+
 ## Links
 
 - [Live demo](https://burstdeck.dev/): the panel with sample numbers
