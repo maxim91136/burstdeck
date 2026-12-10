@@ -54,7 +54,7 @@ test("HSTS is on for two years", () => {
 
 test("the page has no inline script, inline handler or inline style the policy would block", () => {
   const html = read("web/index.html");
-  for (const m of html.matchAll(/<script\b([^>]*)>/g)) assert.match(m[1], /\bsrc=|type="application\/ld\+json"/, "inline <script> in index.html (only JSON-LD data blocks are allowed)");
+  for (const m of html.matchAll(/<script\b([^>]*)>/gi)) assert.match(m[1], /\bsrc=|type="application\/ld\+json"/, "inline <script> in index.html (only JSON-LD data blocks are allowed)");
   assert.doesNotMatch(html, /\son[a-z]+=/i, "inline event handler in index.html");
   assert.doesNotMatch(html, /\sstyle=/i, "inline style in index.html");
   for (const f of readdirSync(new URL("web/", root)).filter((f) => f.endsWith(".js"))) {
