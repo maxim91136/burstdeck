@@ -59,11 +59,12 @@ test("recipe pages are generated from recipes.json, listed in the sitemap and ll
     assert.equal(read(path), html, `${path} is stale: npm run build`);
     assert.doesNotMatch(html, /<script|\sstyle=|\son[a-z]+=|\$\s?\d/i, `${path}: script, inline style or a price`);
   }
-  const sitemap = read("web/sitemap.xml"), llms = read("web/llms.txt");
-  assert.ok(sitemap.includes("https://burstdeck.dev/recipes/") && llms.includes("https://burstdeck.dev/recipes/"));
+  const locs = new Set([...read("web/sitemap.xml").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]));
+  const llmsLinks = new Set([...read("web/llms.txt").matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]));
+  assert.ok(locs.has("https://burstdeck.dev/recipes/") && llmsLinks.has("https://burstdeck.dev/recipes/"));
   for (const r of data.recipes) {
-    assert.ok(sitemap.includes(`https://burstdeck.dev/recipes/${r.key}/`), `${r.key} missing in sitemap.xml`);
-    assert.ok(read("README.md").length > 0 && r.chip && r.command && r.folder);
+    assert.ok(locs.has(`https://burstdeck.dev/recipes/${r.key}/`), `${r.key} missing in sitemap.xml`);
+    assert.ok(r.chip && r.command && r.folder);
   }
 });
 
