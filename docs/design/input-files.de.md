@@ -62,7 +62,7 @@ In der Demo lädt nichts hoch: Die Dateien werden nur im Browser gelesen, um Nam
 - Keine Dateien am gespeicherten Job.
 - Kein Weg B in 1.0.
 
-## Grenzen sichtbar machen (Steve, 05.12.: „für den Vollhorst denken“)
+## Grenzen sichtbar machen (Vorgabe 05.12.: für Einsteiger denken)
 
 Grenzen stehen dort, wo man sie braucht, nicht nur in der Anleitung:
 
@@ -79,7 +79,7 @@ Grenzen stehen dort, wo man sie braucht, nicht nur in der Anleitung:
 - **Stack zu alt:** Die Meldung sagt wörtlich, dass der Stack in CloudFormation aktualisiert werden muss.
 - **Anleitung und README:** Abschnitt „Eingabedateien“ mit denselben Grenzen.
 
-## Entschieden (Steve, 05.12.)
+## Entschieden (05.12.)
 
 - 100 MB je Datei, 20 Dateien, 1 GB je Lauf.
 - Hochgeladene Dateien verfallen nach 3 Tagen (Pult: nach 60 Stunden).
