@@ -55,6 +55,10 @@ Data your script needs but that does not belong in Git: upload it in the ticket 
 
 A project by Dreier Labs. Contact: kontakt@burstdeck.dev
 
+## Funding
+
+On 2026-12-09 Burstdeck and Beweislage together applied to the AWS Open Source Credits program for 10,000 USD in AWS credits for 12 months. AWS confirmed receipt; there is no decision yet. The credits would pay for compute runs on AWS. This note will say so if the application is declined, and what was granted if it is approved. Nothing is promised until then.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The Anybody typeface in `web/fonts/` is under the SIL Open Font License ([OFL-Anybody.txt](web/fonts/OFL-Anybody.txt)). The names Burstdeck and Dreier Labs and their logos are not covered by the MIT license.
