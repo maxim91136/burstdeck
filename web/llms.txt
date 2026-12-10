@@ -1,0 +1,26 @@
+# Burstdeck
+
+> Burstdeck starts compute jobs on your own AWS account with one tap: the maximum price is shown first, an explicit approval is needed, the server deletes itself when the job ends, and no AWS access keys are stored. Open source (MIT). Product text is English, a German install guide exists. A project by Dreier Labs.
+
+Who it is for: tinkerers, researchers and small teams who have their own scripts but no DevOps help and want a hard cost cap. It is not a service: everyone runs their own copy on their own Cloudflare and AWS accounts, and nobody else can see or use it. The page at burstdeck.dev is a live demo with sample numbers.
+
+## How it works
+
+- A job names code at an exact commit (public Git repository, or a private one on GitHub), a server size and a time limit.
+- The panel reads current AWS prices and shows the most the run can cost, Spot and normal side by side.
+- A server starts only after you approve, in your own AWS account. It saves results to your bucket and deletes itself when the job ends or the time limit is reached.
+- Up to 192 cores and 768 GB of RAM per run, up to 72 hours. AWS only, no GPUs, no servers that run all the time.
+
+## Safety
+
+- No stored AWS access keys: the panel is its own OpenID Connect issuer and AWS trusts a short-lived signed token.
+- Narrow roles, a monthly budget with an emergency stop, and a panel behind Cloudflare Access.
+
+## Links
+
+- [Live demo](https://burstdeck.dev/): the panel with sample numbers
+- [Source and README](https://github.com/maxim91136/burstdeck): how it works, safety, limits
+- [Install guide](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md): set up your own copy
+- [Installationsanleitung auf Deutsch](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md)
+- [What's new](https://burstdeck.dev/feed.xml): Atom feed of changes
+- [Dreier Labs](https://dreierlabs.com): the project label behind Burstdeck

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <id>https://burstdeck.dev/feed.xml</id>
+  <title>Burstdeck: what's new</title>
+  <link rel="self" href="https://burstdeck.dev/feed.xml"/>
+  <link href="https://burstdeck.dev/"/>
+  <updated>2026-12-06T00:00:00Z</updated>
+  <author><name>Dreier Labs</name></author>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-06:1-0</id>
+    <title>Burstdeck 1.0</title>
+    <link href="https://github.com/maxim91136/burstdeck"/>
+    <updated>2026-12-06T00:00:00Z</updated>
+    <summary>Tested end to end on real AWS: stack update, setup check and runs with input files.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-05:input-files</id>
+    <title>Input files for a run</title>
+    <link href="https://github.com/maxim91136/burstdeck#input-files"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>Upload data in the ticket before you approve; the server reads it read-only and checks every file against its checksum.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-05:private-code</id>
+    <title>Private GitHub repositories</title>
+    <link href="https://github.com/maxim91136/burstdeck#private-code"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>Run code from a private repository with a fine-grained token that stays only in the memory of your browser tab.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-04:german-guide</id>
+    <title>Install guide in German</title>
+    <link href="https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <summary>The setup guide is now also available in German, and the page links the one in your language.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-04:showcase</id>
+    <title>Public live demo</title>
+    <link href="https://burstdeck.dev/"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <summary>burstdeck.dev shows the panel as a demo with sample numbers; the real panels stay behind their owners' login.</summary>
+  </entry>
+</feed>
