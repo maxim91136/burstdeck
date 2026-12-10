@@ -10,6 +10,15 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maxim91136/burstdeck)
 
+## Before you start
+
+Burstdeck is not a service you sign up for; you run your own copy, so you need three accounts. Plan for it honestly:
+
+- **GitHub** is free.
+- **Cloudflare** is free, but asks for a payment method when you first open Zero Trust. Nothing is charged on the free plan.
+- **AWS** bills you directly. Choose the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. New customers get credits, and they stay after upgrading. New accounts start with small vCPU quotas, and AWS sometimes takes a few hours to activate a new account.
+- The one-time setup is estimated at 1 to 1½ hours if you have nothing yet (an estimate, not a measurement). After that, every run takes a few taps. A live demo with sample numbers walks through it at [burstdeck.dev](https://burstdeck.dev), and example jobs are at [burstdeck.dev/recipes](https://burstdeck.dev/recipes/).
+
 ## How it works
 
 1. **A job** names your code at an exact commit (a public Git repository, or a private one on GitHub), a server size and a time limit.

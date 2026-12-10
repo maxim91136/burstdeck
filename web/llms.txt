@@ -19,6 +19,7 @@ Who it is for: tinkerers, researchers and small teams who have their own scripts
 ## Links
 
 - [Live demo](https://burstdeck.dev/): the panel with sample numbers
+- [Example jobs](https://burstdeck.dev/recipes/): estimate π, count primes, NumPy speed test; each with command, folder and how to run it
 - [Source and README](https://github.com/maxim91136/burstdeck): how it works, safety, limits
 - [Install guide](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md): set up your own copy
 - [Installationsanleitung auf Deutsch](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md)

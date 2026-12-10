@@ -1,0 +1,44 @@
+{
+  "repo": "https://github.com/maxim91136/burstdeck-examples",
+  "recipes": [
+    {
+      "key": "pi",
+      "folder": "pi",
+      "title": "Estimate π on many cores",
+      "summary": "Estimates π with random points on every core of the server. A small first job to see Burstdeck work.",
+      "install": "nothing",
+      "setup": "",
+      "command": "python3 run.py",
+      "cores": 8,
+      "hours": 1,
+      "result": "A JSON file in results/ and one line of progress in progress.txt.",
+      "chip": "Estimate π"
+    },
+    {
+      "key": "primes",
+      "folder": "primes",
+      "title": "Count the primes below 2 billion",
+      "summary": "Counts the primes below 2 billion on every core. The known answer is 98,222,287, so you can check the result yourself.",
+      "install": "nothing",
+      "setup": "",
+      "command": "python3 run.py",
+      "cores": 32,
+      "hours": 1,
+      "result": "A JSON file in results/ with the count, and one line of progress in progress.txt.",
+      "chip": "Count primes"
+    },
+    {
+      "key": "matrix",
+      "folder": "matrix",
+      "title": "Measure matrix speed with NumPy",
+      "summary": "Measures how fast the server multiplies matrices with NumPy, using every core.",
+      "install": "pip3 install -r requirements.txt (the panel's example fills this in)",
+      "setup": "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt",
+      "command": "python3 run.py",
+      "cores": 8,
+      "hours": 1,
+      "result": "A JSON file in results/ and one line of progress in progress.txt.",
+      "chip": "NumPy speed test"
+    }
+  ]
+}

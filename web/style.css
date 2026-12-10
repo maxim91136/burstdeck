@@ -924,3 +924,31 @@ html { overscroll-behavior-y: contain; }
 .news-sum { display: block; }
 .news-feed { margin: 0.75rem 0 0; text-align: center; font-size: 0.875rem; }
 .news-feed a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---------- demo in four steps (showcase) ---------- */
+.tour-steps { list-style: none; counter-reset: tour; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.75rem; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .tour-steps { grid-template-columns: repeat(4, 1fr); } }
+.tour-steps li { counter-increment: tour; position: relative; padding: 0.75rem 0.875rem 0.75rem 3rem; background: var(--well); border: 1px solid var(--well-line); border-radius: var(--r-m); }
+.tour-steps li::before { content: counter(tour); position: absolute; left: 0.75rem; top: 0.75rem; width: 1.75rem; height: 1.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--amber); color: var(--engrave); font-weight: 700; }
+.tour-steps h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+.tour-steps p { margin: 0; font-size: 0.9375rem; line-height: 1.45; color: var(--text-2); }
+
+/* ---------- plain pages: example jobs ---------- */
+.doc-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; }
+.doc-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-family: "Anybody", var(--font-display); font-weight: 700; font-size: 1.125rem; text-decoration: none; min-height: 44px; }
+.doc-brand .tld { opacity: 0.7; }
+.doc-back { display: inline-flex; align-items: center; min-height: 44px; }
+.doc { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; line-height: 1.55; color: var(--text-2); }
+.doc h1 { margin: 0 0 0.5rem; font-size: 1.75rem; line-height: 1.2; color: var(--text); text-wrap: balance; }
+.doc h2 { margin: 1.75rem 0 0.5rem; font-size: 1.125rem; color: var(--text); }
+.doc-lead { font-size: 1.0625rem; color: var(--text); }
+.doc ol { padding-left: 1.25rem; display: grid; gap: 0.5rem; }
+.doc b { color: var(--text); font-weight: 650; }
+.doc code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; background: var(--well); padding: 0.1em 0.35em; border-radius: 6px; overflow-wrap: anywhere; }
+.doc-table { width: 100%; border-collapse: collapse; }
+.doc-table th, .doc-table td { text-align: left; vertical-align: top; padding: 0.5rem 0.5rem 0.5rem 0; border-top: 1px solid var(--well-line); }
+.doc-table th { width: 8.5rem; font-weight: 650; color: var(--text); }
+.doc-list { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 0.875rem; }
+.doc-list a { font-weight: 650; }
+.doc a { color: var(--text); }
+body.doc-page { background: var(--paint-lo); }

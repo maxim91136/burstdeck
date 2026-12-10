@@ -187,7 +187,7 @@ function render() {
   paint([
     strip(s),
     // On the showcase one path for people with nothing yet; the panel's own "New here?" is for people who have their panel.
-    showcase ? installCard() : start(true),
+    showcase ? tourCard() + installCard() : start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
     module("board", {
       title: T.pricePerCore, body: board(s), cls: "m-board",
@@ -753,6 +753,15 @@ const INSTALL_PICTURES = ["step2", "cloudflare", "step1", "step3", "step4", "ste
 /** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 /** One sentence per line: easier to read on a phone than one block. */
 const byLine = (text) => L.sentences(text).map((s) => `<span class="sentence">${esc(s)}</span>`).join(" ");
+
+/** On the showcase: the demo in four steps, so a visitor sees the price, the approval and the run in a minute. */
+function tourCard() {
+  return module("tour", {
+    title: T.tourTitle, count: T.tourCount, lamp: "amber", cls: "m-start m-tour", defaultOpen: true,
+    body: `<p class="start-intro">${byLine(T.tourIntro)}</p>
+      <ol class="tour-steps">${T.tourSteps.map((st) => `<li><h3>${esc(st.h)}</h3><p>${esc(st.p)}</p></li>`).join("")}</ol>`,
+  });
+}
 
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
