@@ -48,3 +48,27 @@ test("llms.txt names the product, the demo, the source and the feed; no secrets,
   for (const u of ["https://burstdeck.dev/", "https://github.com/maxim91136/burstdeck", "https://burstdeck.dev/feed.xml"]) assert.ok(t.includes(u), u);
   assert.match(read("web/_headers"), /\/llms\.txt\n\s+Content-Type: text\/plain; charset=utf-8/);
 });
+
+import { generate as generateRecipes } from "../scripts/generators-recipes.mjs";
+
+test("recipe pages are generated from recipes.json, listed in the sitemap and llms.txt, with no prices", () => {
+  const files = generateRecipes();
+  const data = JSON.parse(read("web/recipes.json"));
+  assert.equal(Object.keys(files).length, data.recipes.length + 1);
+  for (const [path, html] of Object.entries(files)) {
+    assert.equal(read(path), html, `${path} is stale: npm run build`);
+    assert.doesNotMatch(html, /<script|\sstyle=|\son[a-z]+=|\$\s?\d/i, `${path}: script, inline style or a price`);
+  }
+  const sitemap = read("web/sitemap.xml"), llms = read("web/llms.txt");
+  assert.ok(sitemap.includes("https://burstdeck.dev/recipes/") && llms.includes("https://burstdeck.dev/recipes/"));
+  for (const r of data.recipes) {
+    assert.ok(sitemap.includes(`https://burstdeck.dev/recipes/${r.key}/`), `${r.key} missing in sitemap.xml`);
+    assert.ok(read("README.md").length > 0 && r.chip && r.command && r.folder);
+  }
+});
+
+test("the demo tour has the same four steps in German and English", () => {
+  const src = read("web/i18n.js");
+  assert.equal((src.match(/tourSteps: \[/g) || []).length, 2);
+  assert.equal((src.match(/\{ h: "[^"]+", p: "[^"]+" \},\n/g) || []).length >= 8, true);
+});

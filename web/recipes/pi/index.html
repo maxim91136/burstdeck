@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b18">
+  <link rel="canonical" href="https://burstdeck.dev/recipes/pi/">
+  <title>Estimate π on many cores · Burstdeck example job</title>
+  <meta name="description" content="Estimates π with random points on every core of the server. A small first job to see Burstdeck work.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="burstdeck.dev">
+  <meta property="og:url" content="https://burstdeck.dev/recipes/pi/">
+  <meta property="og:title" content="Estimate π on many cores · Burstdeck example job">
+  <meta property="og:description" content="Estimates π with random points on every core of the server. A small first job to see Burstdeck work.">
+  <meta property="og:image" content="https://burstdeck.dev/og.jpg">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="doc-page">
+  <div class="deck">
+    <header class="doc-head"><a class="doc-brand" href="/"><img src="/logo-mark.svg" alt="" width="26" height="26"><span>burstdeck<span class="tld">.dev</span></span></a><a class="doc-back" href="/recipes/">Example jobs</a></header>
+    <main class="doc">
+      <h1>Estimate π on many cores</h1>
+      <p class="doc-lead">Estimates π with random points on every core of the server. A small first job to see Burstdeck work.</p>
+      <h2>What you get</h2>
+      <p>A JSON file in results/ and one line of progress in progress.txt. Every example uses all cores of the server it runs on.</p>
+      <h2>Run it in Burstdeck</h2>
+      <ol>
+        <li>In your panel open <b>Your jobs → New job</b> and tap <b>Estimate π</b>. It fills in the repository, the folder <code>pi</code> and the command.</li>
+        <li>Tap <b>Get price</b>. The panel shows the most the run can cost, Spot and normal side by side, from current AWS prices.</li>
+        <li>Open the cover and hold the red button to approve. Only then does a server start, in your own AWS account.</li>
+        <li>Download the result when the run is done. The server deletes itself.</li>
+      </ol>
+      <h2>The settings</h2>
+      <table class="doc-table">
+        <tr><th scope="row">Repository</th><td><a href="https://github.com/maxim91136/burstdeck-examples">burstdeck-examples</a>, folder <code>pi</code></td></tr>
+        <tr><th scope="row">Command</th><td><code>python3 run.py</code></td></tr>
+        <tr><th scope="row">Install first</th><td>nothing</td></tr>
+        <tr><th scope="row">Suggested size</th><td>8 cores, time limit 1 hour</td></tr>
+      </table>
+      <h2>What it costs</h2>
+      <p>No number is printed here on purpose: AWS prices change. The panel reads the current prices and shows the maximum price of this exact run before anything starts. The <a href="/">live demo</a> shows the same screens with sample numbers.</p>
+      <p><a href="https://github.com/maxim91136/burstdeck-examples/tree/main/pi">Source of this example</a> · <a href="/">Try the demo</a> · <a href="https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md">Install your own Burstdeck</a></p>
+    </main>
+  </div>
+</body>
+</html>

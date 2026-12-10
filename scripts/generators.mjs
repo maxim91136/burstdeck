@@ -18,6 +18,7 @@ export async function generate() {
   const cat = JSON.parse(readFileSync(ROOT + "catalog/types.json", "utf8"));
   files["web/catalog.generated.js"] = `${HEADER}// Source: catalog/types.json\nexport const TYPES = ${JSON.stringify(cat.types)};\nexport const LIMITS = ${JSON.stringify(cat.limits)};\nexport const FAMILY_INFO = ${JSON.stringify(cat.families)};\n`;
   Object.assign(files, (await import("./generators-news.mjs")).generate());
+  Object.assign(files, (await import("./generators-recipes.mjs")).generate());
   const more = await import("./generators-infra.mjs").catch((e) => (e.code === "ERR_MODULE_NOT_FOUND" ? null : Promise.reject(e)));
   if (more) Object.assign(files, await more.generate());
   return files;
