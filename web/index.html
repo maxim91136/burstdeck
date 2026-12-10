@@ -24,7 +24,11 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <link rel="preload" href="fonts/anybody-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="alternate" type="application/atom+xml" title="Burstdeck: what's new" href="feed.xml">
   <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Burstdeck","url":"https://burstdeck.dev/","description":"Start compute jobs on your own AWS account with one tap: maximum price first, explicit approval, the server deletes itself afterwards, no stored AWS access keys.","applicationCategory":"DeveloperApplication","operatingSystem":"Web","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","codeRepository":"https://github.com/maxim91136/burstdeck","author":{"@type":"Organization","name":"Dreier Labs","url":"https://dreierlabs.com"},"inLanguage":["en","de"]}
+  </script>
   <script type="module" src="app.js"></script>
   <script src="dl360.js" data-domain="burstdeck.dev" data-ziel="#foot-seal" defer></script>
 </head>
@@ -47,6 +51,19 @@
       <noscript><p class="explain">Das Pult braucht JavaScript. / The panel needs JavaScript.</p></noscript>
     </div>
     </main>
+    <!-- news:start (generated from news.json by scripts/build.mjs) -->
+    <section class="news" id="news" lang="en" aria-labelledby="news-h">
+      <h2 id="news-h">What's new</h2>
+      <ul>
+        <li><time datetime="2026-12-06">2026-12-06</time> <a href="https://github.com/maxim91136/burstdeck">Burstdeck 1.0</a><span class="news-sum">Tested end to end on real AWS: stack update, setup check and runs with input files.</span></li>
+        <li><time datetime="2026-12-05">2026-12-05</time> <a href="https://github.com/maxim91136/burstdeck#input-files">Input files for a run</a><span class="news-sum">Upload data in the ticket before you approve; the server reads it read-only and checks every file against its checksum.</span></li>
+        <li><time datetime="2026-12-05">2026-12-05</time> <a href="https://github.com/maxim91136/burstdeck#private-code">Private GitHub repositories</a><span class="news-sum">Run code from a private repository with a fine-grained token that stays only in the memory of your browser tab.</span></li>
+        <li><time datetime="2026-12-04">2026-12-04</time> <a href="https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md">Install guide in German</a><span class="news-sum">The setup guide is now also available in German, and the page links the one in your language.</span></li>
+        <li><time datetime="2026-12-04">2026-12-04</time> <a href="https://burstdeck.dev/">Public live demo</a><span class="news-sum">burstdeck.dev shows the panel as a demo with sample numbers; the real panels stay behind their owners' login.</span></li>
+      </ul>
+      <p class="news-feed"><a href="feed.xml" type="application/atom+xml">Atom feed</a></p>
+    </section>
+    <!-- news:end -->
     <footer class="foot" id="foot">
       <p class="foot-line" id="foot-line"></p>
       <!-- Dreier Labs 360 seal: dl360.js and dl360.svg unchanged from the Dreier Labs template; dl360.svg is refreshed daily by .github/workflows/dl360.yml -->

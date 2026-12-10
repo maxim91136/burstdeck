@@ -1,0 +1,12 @@
+{
+  "title": "Burstdeck: what's new",
+  "site": "https://burstdeck.dev/",
+  "author": "Dreier Labs",
+  "entries": [
+    { "id": "1-0", "date": "2026-12-06", "title": "Burstdeck 1.0", "link": "https://github.com/maxim91136/burstdeck", "summary": "Tested end to end on real AWS: stack update, setup check and runs with input files." },
+    { "id": "input-files", "date": "2026-12-05", "title": "Input files for a run", "link": "https://github.com/maxim91136/burstdeck#input-files", "summary": "Upload data in the ticket before you approve; the server reads it read-only and checks every file against its checksum." },
+    { "id": "private-code", "date": "2026-12-05", "title": "Private GitHub repositories", "link": "https://github.com/maxim91136/burstdeck#private-code", "summary": "Run code from a private repository with a fine-grained token that stays only in the memory of your browser tab." },
+    { "id": "german-guide", "date": "2026-12-04", "title": "Install guide in German", "link": "https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md", "summary": "The setup guide is now also available in German, and the page links the one in your language." },
+    { "id": "showcase", "date": "2026-12-04", "title": "Public live demo", "link": "https://burstdeck.dev/", "summary": "burstdeck.dev shows the panel as a demo with sample numbers; the real panels stay behind their owners' login." }
+  ]
+}
