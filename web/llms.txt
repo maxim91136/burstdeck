@@ -24,8 +24,10 @@ Applied on 2026-12-09, together with Beweislage, to the AWS Open Source Credits 
 
 - [Live demo](https://burstdeck.dev/): the panel with sample numbers
 - [Example jobs](https://burstdeck.dev/recipes/): estimate π, count primes, NumPy speed test; each with command, folder and how to run it
+- [Beispieljobs](https://burstdeck.dev/de/recipes/): the same example jobs in German
 - [Source and README](https://github.com/maxim91136/burstdeck): how it works, safety, limits
 - [Install guide](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.md): set up your own copy
 - [Installationsanleitung auf Deutsch](https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md)
 - [What's new](https://burstdeck.dev/feed.xml): Atom feed of changes
+- [Was ist neu](https://burstdeck.dev/feed.de.xml): Atom feed of changes, in German
 - [Dreier Labs](https://dreierlabs.com): the project label behind Burstdeck

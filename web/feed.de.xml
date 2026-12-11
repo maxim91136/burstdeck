@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="de">
+  <id>https://burstdeck.dev/feed.de.xml</id>
+  <title>Burstdeck: Was ist neu</title>
+  <link rel="self" href="https://burstdeck.dev/feed.de.xml"/>
+  <link href="https://burstdeck.dev/"/>
+  <updated>2026-12-10T00:00:00Z</updated>
+  <author><name>Dreier Labs</name></author>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-10:aws-credits-application</id>
+    <title>AWS-Open-Source-Guthaben beantragt</title>
+    <link href="https://github.com/maxim91136/burstdeck#funding"/>
+    <updated>2026-12-10T00:00:00Z</updated>
+    <summary>Burstdeck und Beweislage haben am 09.12.2026 je 10.000 US-Dollar AWS-Guthaben für 12 Monate beantragt. AWS hat den Eingang bestätigt; eine Entscheidung gibt es noch nicht.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-06:1-0</id>
+    <title>Burstdeck 1.0</title>
+    <link href="https://github.com/maxim91136/burstdeck"/>
+    <updated>2026-12-06T00:00:00Z</updated>
+    <summary>Auf echtem AWS von Anfang bis Ende getestet: Stack-Update, Einrichtungsprüfung und Läufe mit Eingabedateien.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-05:input-files</id>
+    <title>Eingabedateien für einen Lauf</title>
+    <link href="https://github.com/maxim91136/burstdeck#input-files"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>Daten im Ticket hochladen, bevor du freigibst; der Server liest sie nur lesend und prüft jede Datei gegen ihre Prüfsumme.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-05:private-code</id>
+    <title>Private GitHub-Repositories</title>
+    <link href="https://github.com/maxim91136/burstdeck#private-code"/>
+    <updated>2026-12-05T00:00:00Z</updated>
+    <summary>Code aus einem privaten Repository mit einem fein abgestuften Token ausführen, der nur im Speicher deines Browser-Tabs bleibt.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-04:german-guide</id>
+    <title>Installationsanleitung auf Deutsch</title>
+    <link href="https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <summary>Die Einrichtungsanleitung gibt es jetzt auch auf Deutsch, und die Seite verlinkt die in deiner Sprache.</summary>
+  </entry>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-04:showcase</id>
+    <title>Öffentliche Live-Demo</title>
+    <link href="https://burstdeck.dev/"/>
+    <updated>2026-12-04T00:00:00Z</updated>
+    <summary>burstdeck.dev zeigt das Pult als Demo mit Beispielzahlen; die echten Pulte bleiben hinter dem Login ihrer Besitzer.</summary>
+  </entry>
+</feed>

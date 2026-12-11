@@ -60,7 +60,7 @@ const TEXT = {
     tourTitle: "Demo in 4 Schritten", tourCount: "eine Minute, nichts startet",
     tourIntro: "So siehst du, was Burstdeck macht, ohne Konto und ohne Kosten. Alle Zahlen hier sind Beispielzahlen, und in dieser Demo startet kein Server.",
     tourSteps: [
-      { h: "Job wählen", p: "Unter „Deine Jobs“ stehen Beispieljobs, zum Beispiel „Estimate π“. Mit „Neuer Job“ legst du auch eines der fertigen Beispiele an." },
+      { h: "Job wählen", p: "Unter „Deine Jobs“ stehen Beispieljobs, zum Beispiel „π schätzen“. Mit „Neuer Job“ legst du auch eines der fertigen Beispiele an." },
       { h: "Preis vorher sehen", p: "Beim Job „Preis holen“ tippen. Unter „Wartet auf dich“ erscheint ein Ticket mit dem Höchstpreis, Spot und normal nebeneinander." },
       { h: "Freigeben", p: "Am Ticket die Klappe öffnen und den roten Knopf halten. Erst dieser Knopf startet in einem echten Pult einen Server." },
       { h: "Zuschauen", p: "Der Lauf steht jetzt unter „Läuft“. In einem echten Pult sicherst du am Ende das Ergebnis, und der Server löscht sich selbst." },
