@@ -8,42 +8,56 @@
       "date": "2026-12-10",
       "title": "Applied for AWS Open Source Credits",
       "link": "https://github.com/maxim91136/burstdeck#funding",
-      "summary": "Burstdeck and Beweislage applied on 2026-12-09 for 10,000 USD in AWS credits for 12 months. AWS confirmed receipt; there is no decision yet."
+      "summary": "Burstdeck and Beweislage applied on 2026-12-09 for 10,000 USD in AWS credits for 12 months. AWS confirmed receipt; there is no decision yet.",
+      "title_de": "AWS-Open-Source-Guthaben beantragt",
+      "summary_de": "Burstdeck und Beweislage haben am 09.12.2026 je 10.000 US-Dollar AWS-Guthaben für 12 Monate beantragt. AWS hat den Eingang bestätigt; eine Entscheidung gibt es noch nicht."
     },
     {
       "id": "1-0",
       "date": "2026-12-06",
       "title": "Burstdeck 1.0",
       "link": "https://github.com/maxim91136/burstdeck",
-      "summary": "Tested end to end on real AWS: stack update, setup check and runs with input files."
+      "summary": "Tested end to end on real AWS: stack update, setup check and runs with input files.",
+      "title_de": "Burstdeck 1.0",
+      "summary_de": "Auf echtem AWS von Anfang bis Ende getestet: Stack-Update, Einrichtungsprüfung und Läufe mit Eingabedateien."
     },
     {
       "id": "input-files",
       "date": "2026-12-05",
       "title": "Input files for a run",
       "link": "https://github.com/maxim91136/burstdeck#input-files",
-      "summary": "Upload data in the ticket before you approve; the server reads it read-only and checks every file against its checksum."
+      "summary": "Upload data in the ticket before you approve; the server reads it read-only and checks every file against its checksum.",
+      "title_de": "Eingabedateien für einen Lauf",
+      "summary_de": "Daten im Ticket hochladen, bevor du freigibst; der Server liest sie nur lesend und prüft jede Datei gegen ihre Prüfsumme."
     },
     {
       "id": "private-code",
       "date": "2026-12-05",
       "title": "Private GitHub repositories",
       "link": "https://github.com/maxim91136/burstdeck#private-code",
-      "summary": "Run code from a private repository with a fine-grained token that stays only in the memory of your browser tab."
+      "summary": "Run code from a private repository with a fine-grained token that stays only in the memory of your browser tab.",
+      "title_de": "Private GitHub-Repositories",
+      "summary_de": "Code aus einem privaten Repository mit einem fein abgestuften Token ausführen, der nur im Speicher deines Browser-Tabs bleibt."
     },
     {
       "id": "german-guide",
       "date": "2026-12-04",
       "title": "Install guide in German",
       "link": "https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md",
-      "summary": "The setup guide is now also available in German, and the page links the one in your language."
+      "summary": "The setup guide is now also available in German, and the page links the one in your language.",
+      "title_de": "Installationsanleitung auf Deutsch",
+      "summary_de": "Die Einrichtungsanleitung gibt es jetzt auch auf Deutsch, und die Seite verlinkt die in deiner Sprache.",
+      "link_de": "https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md"
     },
     {
       "id": "showcase",
       "date": "2026-12-04",
       "title": "Public live demo",
       "link": "https://burstdeck.dev/",
-      "summary": "burstdeck.dev shows the panel as a demo with sample numbers; the real panels stay behind their owners' login."
+      "summary": "burstdeck.dev shows the panel as a demo with sample numbers; the real panels stay behind their owners' login.",
+      "title_de": "Öffentliche Live-Demo",
+      "summary_de": "burstdeck.dev zeigt das Pult als Demo mit Beispielzahlen; die echten Pulte bleiben hinter dem Login ihrer Besitzer."
     }
-  ]
+  ],
+  "title_de": "Burstdeck: Was ist neu"
 }

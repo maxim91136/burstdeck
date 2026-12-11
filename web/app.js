@@ -31,6 +31,8 @@ function pickSkin() {
 }
 let skin = pickSkin();
 document.documentElement.dataset.skin = skin;
+document.documentElement.lang = lang;
+document.documentElement.classList.add("js"); // lets the style sheet show only the news block of the chosen language
 let T = texts(lang);
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 const isOpen = (key) => (open.get(key) ? "open" : "");

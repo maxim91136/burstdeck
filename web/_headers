@@ -17,3 +17,5 @@
   Content-Type: text/plain; charset=utf-8
 /feed.xml
   Content-Type: application/atom+xml; charset=utf-8
+/feed.de.xml
+  Content-Type: application/atom+xml; charset=utf-8

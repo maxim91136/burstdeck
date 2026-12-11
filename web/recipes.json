@@ -12,7 +12,14 @@
       "cores": 8,
       "hours": 1,
       "result": "A JSON file in results/ and one line of progress in progress.txt.",
-      "chip": "Estimate π"
+      "chip": "Estimate π",
+      "de": {
+        "title": "π auf vielen Kernen schätzen",
+        "summary": "Schätzt π mit Zufallspunkten auf jedem Kern des Servers. Ein kleiner erster Job, um Burstdeck bei der Arbeit zu sehen.",
+        "install": "nichts",
+        "result": "Eine JSON-Datei in results/ und eine Fortschrittszeile in progress.txt.",
+        "chip": "π schätzen"
+      }
     },
     {
       "key": "primes",
@@ -25,7 +32,14 @@
       "cores": 32,
       "hours": 1,
       "result": "A JSON file in results/ with the count, and one line of progress in progress.txt.",
-      "chip": "Count primes"
+      "chip": "Count primes",
+      "de": {
+        "title": "Primzahlen unter 2 Milliarden zählen",
+        "summary": "Zählt die Primzahlen unter 2 Milliarden auf jedem Kern. Die bekannte Antwort ist 98.222.287, du kannst das Ergebnis also selbst prüfen.",
+        "install": "nichts",
+        "result": "Eine JSON-Datei in results/ mit der Anzahl und eine Fortschrittszeile in progress.txt.",
+        "chip": "Primzahlen zählen"
+      }
     },
     {
       "key": "matrix",
@@ -38,7 +52,14 @@
       "cores": 8,
       "hours": 1,
       "result": "A JSON file in results/ and one line of progress in progress.txt.",
-      "chip": "NumPy speed test"
+      "chip": "NumPy speed test",
+      "de": {
+        "title": "Matrix-Tempo mit NumPy messen",
+        "summary": "Misst mit NumPy, wie schnell der Server Matrizen multipliziert, mit allen Kernen.",
+        "install": "pip3 install -r requirements.txt (das Beispiel im Pult trägt das ein)",
+        "result": "Eine JSON-Datei in results/ und eine Fortschrittszeile in progress.txt.",
+        "chip": "Rechentest mit NumPy"
+      }
     }
   ]
 }

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b18">
+  <link rel="canonical" href="https://burstdeck.dev/de/recipes/pi/">
+  <link rel="alternate" hreflang="de" href="https://burstdeck.dev/de/recipes/pi/">
+  <link rel="alternate" hreflang="en" href="https://burstdeck.dev/recipes/pi/">
+  <title>π auf vielen Kernen schätzen · Burstdeck-Beispieljob</title>
+  <meta name="description" content="Schätzt π mit Zufallspunkten auf jedem Kern des Servers. Ein kleiner erster Job, um Burstdeck bei der Arbeit zu sehen.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="burstdeck.dev">
+  <meta property="og:url" content="https://burstdeck.dev/de/recipes/pi/">
+  <meta property="og:title" content="π auf vielen Kernen schätzen · Burstdeck-Beispieljob">
+  <meta property="og:description" content="Schätzt π mit Zufallspunkten auf jedem Kern des Servers. Ein kleiner erster Job, um Burstdeck bei der Arbeit zu sehen.">
+  <meta property="og:image" content="https://burstdeck.dev/og.jpg">
+  <meta property="og:locale" content="de_DE">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="doc-page">
+  <div class="deck">
+    <header class="doc-head"><a class="doc-brand" href="/"><img src="/logo-mark.svg" alt="" width="26" height="26"><span>burstdeck<span class="tld">.dev</span></span></a><span class="doc-nav"><a class="doc-back" href="/de/recipes/">Beispieljobs</a> <a class="doc-back" href="/recipes/pi/" hreflang="en" lang="en">English</a></span></header>
+    <main class="doc">
+      <h1>π auf vielen Kernen schätzen</h1>
+      <p class="doc-lead">Schätzt π mit Zufallspunkten auf jedem Kern des Servers. Ein kleiner erster Job, um Burstdeck bei der Arbeit zu sehen.</p>
+      <h2>Was du bekommst</h2>
+      <p>Eine JSON-Datei in results/ und eine Fortschrittszeile in progress.txt. Jedes Beispiel nutzt alle Kerne des Servers, auf dem es läuft.</p>
+      <h2>In Burstdeck ausführen</h2>
+      <ol>
+        <li>Im Pult unter <b>Deine Jobs → Neuer Job</b> auf <b>π schätzen</b> tippen. Das trägt Repository, den Ordner <code>pi</code> und den Befehl ein.</li>
+        <li><b>Preis holen</b> antippen. Das Pult zeigt, was der Lauf höchstens kostet, Spot und normal nebeneinander, aus den aktuellen AWS-Preisen.</li>
+        <li>Klappe öffnen und den roten Knopf halten, um freizugeben. Erst dann startet ein Server, in deinem eigenen AWS-Konto.</li>
+        <li>Ergebnis laden, wenn der Lauf fertig ist. Der Server löscht sich selbst.</li>
+      </ol>
+      <h2>Die Einstellungen</h2>
+      <table class="doc-table">
+        <tr><th scope="row">Repository</th><td><a href="https://github.com/maxim91136/burstdeck-examples">burstdeck-examples</a>, Ordner <code>pi</code></td></tr>
+        <tr><th scope="row">Befehl</th><td><code>python3 run.py</code></td></tr>
+        <tr><th scope="row">Vorher installieren</th><td>nichts</td></tr>
+        <tr><th scope="row">Empfohlene Größe</th><td>8 Kerne, Zeitgrenze 1 Stunde</td></tr>
+      </table>
+      <h2>Was es kostet</h2>
+      <p>Hier steht absichtlich keine Zahl: AWS-Preise ändern sich. Das Pult liest die aktuellen Preise und zeigt den Höchstpreis genau dieses Laufs, bevor etwas startet. Die <a href="/">Live-Demo</a> zeigt dieselben Ansichten mit Beispielzahlen.</p>
+      <p><a href="https://github.com/maxim91136/burstdeck-examples/tree/main/pi">Quelle dieses Beispiels</a> · <a href="/">Demo ausprobieren</a> · <a href="https://github.com/maxim91136/burstdeck/blob/main/INSTALL.de.md">Eigenes Burstdeck installieren</a></p>
+    </main>
+  </div>
+</body>
+</html>

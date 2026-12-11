@@ -916,6 +916,8 @@ html { overscroll-behavior-y: contain; }
 
 /* ---------- what's new ---------- */
 .news { margin: 0 auto; padding: 1.5rem 1.25rem 0; max-width: 46rem; font-size: 0.9375rem; line-height: 1.45; color: var(--text-2); }
+html.js[lang="de"] .news[lang="en"], html.js[lang="en"] .news[lang="de"] { display: none; }
+.news + .news { padding-top: 1rem; }
 .news h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 650; color: var(--text); text-align: center; }
 .news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.625rem; }
 .news li { display: grid; gap: 0.125rem; }
@@ -937,6 +939,7 @@ html { overscroll-behavior-y: contain; }
 .doc-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1.25rem; }
 .doc-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-family: "Anybody", var(--font-display); font-weight: 700; font-size: 1.125rem; text-decoration: none; min-height: 44px; }
 .doc-brand .tld { opacity: 0.7; }
+.doc-nav { display: inline-flex; flex-wrap: wrap; gap: 0 1rem; justify-content: flex-end; }
 .doc-back { display: inline-flex; align-items: center; min-height: 44px; }
 .doc { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 2rem; line-height: 1.55; color: var(--text-2); }
 .doc h1 { margin: 0 0 0.5rem; font-size: 1.75rem; line-height: 1.2; color: var(--text); text-wrap: balance; }
