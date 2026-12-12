@@ -1,3 +1,4 @@
+/* global CompressionStream */
 // The few AWS calls Burstdeck makes. No SDK: signed fetch calls, so the panel stays small and auditable.
 // Every function takes `ctx = { fetch, now }` so the tests can put a fake AWS behind it.
 import { sign } from "./sigv4.js";

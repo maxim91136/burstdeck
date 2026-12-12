@@ -1,3 +1,4 @@
+/* global ReadableStream */
 // Private code: the token is used once and never kept, the archive of exactly the approved commit lands in the
 // bucket under an unguessable name, and the server gets only that name and the checksum.
 import { test } from "node:test";
