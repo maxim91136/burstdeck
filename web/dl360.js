@@ -1,4 +1,4 @@
-/* Dreier-Labs-360-Siegel im Fuß der Seite. Einheitlich für alle Projekte von Dreier Labs.
+/* Dreier-360-Siegel im Fuß der Seite. Einheitlich für alle Projekte von Dreier Labs.
    Kein Tracking, keine fremde Verbindung: Das Siegelbild liegt als /dl360.svg auf dieser Seite und wird einmal täglich
    von einem GitHub-Workflow (.github/workflows/dl360.yml) mit dreierlabs.com abgeglichen. Der Link führt zur Zeile der Seite
    auf dreierlabs.com/audit. Datei unverändert übernehmen; die Adresse steht im Script-Tag (data-domain), ein eigener Ort im Fuß optional in data-ziel. */
@@ -17,8 +17,8 @@
   function text(a) {
     var e = en();
     a.href = "https://dreierlabs.com/" + (e ? "en/" : "") + "audit/#dl360-" + dom;
-    a.lastChild.textContent = e ? "Dreier Labs 360 Seal ↗" : "Dreier-Labs-360-Siegel ↗";
-    a.title = e ? "Dreier Labs 360 Seal: current result on dreierlabs.com" : "Dreier-Labs-360-Siegel: aktueller Stand auf dreierlabs.com";
+    a.lastChild.textContent = e ? "Dreier 360 Seal ↗" : "Dreier-360-Siegel ↗";
+    a.title = e ? "Dreier 360 Seal: current result on dreierlabs.com" : "Dreier-360-Siegel: aktueller Stand auf dreierlabs.com";
   }
   function bau() {
     var vorh = d.getElementById("dl360-marke");

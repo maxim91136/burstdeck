@@ -1,4 +1,4 @@
-// Dreier Labs 360 seal (dl360.js): runs in a small stand-in for the browser; checks where the seal goes, the link and the language switch.
+// Dreier 360 Seal (dl360.js): runs in a small stand-in for the browser; checks where the seal goes, the link and the language switch.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -60,7 +60,7 @@ for (const file of FILES) {
     const a = await run(file, p);
     assert.equal(a.id, "dl360-marke");
     assert.equal(a.href, "https://dreierlabs.com/audit/#dl360-example.org");
-    assert.match(a.lastChild.textContent, /Dreier-Labs-360-Siegel/);
+    assert.match(a.lastChild.textContent, /Dreier-360-Siegel/);
     assert.equal(a.children[0].src, "/dl360.svg");
     assert.equal(a.children[0].alt, "");
   });
@@ -69,7 +69,7 @@ for (const file of FILES) {
     const p = page({ lang: "en" });
     const a = await run(file, p);
     assert.equal(a.href, "https://dreierlabs.com/en/audit/#dl360-example.org");
-    assert.match(a.lastChild.textContent, /Dreier Labs 360 Seal/);
+    assert.match(a.lastChild.textContent, /Dreier 360 Seal/);
     p.root.lang = "de";
     p.observers[0].cb();
     assert.match(a.lastChild.textContent, /Siegel/);
