@@ -1,3 +1,5 @@
+/* Doppeltipp vergrößert nicht, Zwei-Finger-Zoom bleibt */
+*{touch-action:manipulation}
 /* Burstdeck: a control console in front of a sealed lab.
    You look through armoured glass into the lab where your servers run; in front of you is the deck:
    machined, rounded hardware in a calm green-grey, labels on cream plates, a seven-segment price readout
