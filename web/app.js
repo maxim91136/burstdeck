@@ -559,7 +559,7 @@ function recipes(s) {
 }
 
 // ---------- a recipe in one go: paste a link, check, adjust, save ----------
-const CORE_CHOICES = [2, 8, 32, 64, 192];
+const CORE_CHOICES = [2, 8, 32, 64, 128, 192];
 const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 let draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" }; // Spot is the default: usually far cheaper

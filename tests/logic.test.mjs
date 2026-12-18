@@ -52,7 +52,7 @@ test("pickType takes the smallest server with enough cores, never bare metal", (
   assert.equal(L.pickType(TYPES, 999, "normal").type, "c7a.48xlarge");
   assert.equal(L.pickType(TYPES, 8, "more").type, "m7a.2xlarge");
   assert.equal(L.pickType(TYPES, 3, "lots").type, "r7a.4xlarge");
-  for (const [, mem] of L.FAMILIES) for (const c of [1, 2, 8, 32, 64, 192]) assert.doesNotMatch(L.pickType(TYPES, c, mem).type, /metal/);
+  for (const [, mem] of L.FAMILIES) for (const c of [1, 2, 8, 32, 64, 128, 192]) assert.doesNotMatch(L.pickType(TYPES, c, mem).type, /metal/);
 });
 
 const draft = {
