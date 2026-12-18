@@ -18,6 +18,7 @@ HOME_DIR="${BURSTDECK_HOME:-/opt/burstdeck}"
 LOG="${BURSTDECK_LOG:-/var/log/burstdeck.log}"
 IMDS="${BURSTDECK_IMDS:-http://169.254.169.254}"
 SAVE_EVERY="${BURSTDECK_SAVE_EVERY:-300}"
+LIVE_EVERY="${BURSTDECK_LIVE_EVERY:-20}" # seconds between two live views of the job output (a tiny file, not the results)
 TICK="${BURSTDECK_TICK:-10}"
 RUNNER_HOME="${BURSTDECK_RUNNER_HOME:-/home/runner}"
 # The BURSTDECK_* variables above exist only for the tests (tests/boot.test.mjs); on a real server none is set.
@@ -98,7 +99,17 @@ PY
     fi
   fi
   tail -c 1000000 "$LOG" > log.txt; $AWS s3 cp log.txt "$DEST/log.txt" --only-show-errors --region "$REGION"
+  live_save
   status_json > status.json; $AWS s3 cp status.json "$DEST/status.json" --only-show-errors --region "$REGION"
+}
+
+# What the job itself prints, last 30 lines, at most 6000 bytes, for the panel's live view. The job's output goes
+# into the log from the moment LIVE_FROM is set; the panel shows the file as plain text, never as markup.
+LIVE_FROM=0
+live_save() {
+  [ "$LIVE_FROM" -gt 0 ] || return 0
+  tail -c +"$LIVE_FROM" "$LOG" | tail -n 30 | cut -c1-300 | tail -c 6000 > live.txt
+  $AWS s3 cp live.txt "$DEST/live.txt" --only-show-errors --region "$REGION"
 }
 
 finish() { # finish <phase> <exit code> <detail>
@@ -189,6 +200,7 @@ fi
 # --- the job ----------------------------------------------------------------------------------------
 PHASE=running; save
 touch "$HOME_DIR/.run-started"
+LIVE_FROM=$(( $(wc -c < "$LOG") + 1 ))
 cp run.sh "$RUNNER_HOME/.burstdeck-run.sh" && chown runner:runner "$RUNNER_HOME/.burstdeck-run.sh" || finish failed "" "could not hand the job to the job user"
 as_runner "cd '$HOME_DIR/repo/$WORKDIR' && exec bash '$RUNNER_HOME/.burstdeck-run.sh'" &
 JOB=$!
@@ -204,6 +216,7 @@ while kill -0 "$JOB" 2>/dev/null; do
     log "hard limit in 5 minutes"; kill -INT "$JOB" 2>/dev/null; sleep 20; kill "$JOB" 2>/dev/null
     finish timeout "" "hard limit of $MINUTES minutes reached"
   fi
+  [ $((ELAPSED % LIVE_EVERY)) -eq 0 ] && live_save
   [ $((ELAPSED % SAVE_EVERY)) -eq 0 ] && save
 done
 wait "$JOB"; RC=$?

@@ -8,7 +8,7 @@ Who it is for: tinkerers, researchers and small teams who have their own scripts
 
 - A job names code at an exact commit (public Git repository, or a private one on GitHub), a server size and a time limit.
 - The panel reads current AWS prices and shows the most the run can cost, Spot and normal side by side.
-- A server starts only after you approve, in your own AWS account. It saves results to your bucket and deletes itself when the job ends or the time limit is reached.
+- A server starts only after you approve, in your own AWS account. The panel shows the last lines the job prints, live. It saves results to your bucket and deletes itself when the job ends or the time limit is reached.
 - Up to 192 cores and 768 GB of RAM per run, up to 72 hours. AWS only, no GPUs, no servers that run all the time.
 
 ## Safety

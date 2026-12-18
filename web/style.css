@@ -266,6 +266,7 @@ details[open] > summary .chev svg { transform: rotate(0deg); }
 .run-sub .state { color: var(--text); }
 .run-detail { margin: 0.75rem 0 0; font-size: 0.9375rem; color: var(--text-2); overflow-wrap: anywhere; }
 .run-detail p { margin: 0 0 0.5rem; }
+.run-detail .live { margin: 0 0 0.75rem; padding: 0.625rem 0.75rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8125rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2); background: var(--bg-2, rgba(127, 127, 127, 0.12)); border-radius: 0.5rem; }
 
 /* ---------- keys: pill buttons, 44 px tall ---------- */
 .key, .reject {
