@@ -4,6 +4,15 @@
   "author": "Dreier Labs",
   "entries": [
     {
+      "id": "in-use",
+      "date": "2026-12-18",
+      "title": "Burstdeck in use",
+      "link": "https://burstdeck.dev/#in-use",
+      "summary": "Burstdeck now also runs productive calculations for our own projects: first model runs for an internal artificial-life project (Gyrarium.com, coming soon) on AWS Spot, 192 simulations in 17 minutes, cost at most 0.48 USD.",
+      "title_de": "Burstdeck im Einsatz",
+      "summary_de": "Burstdeck rechnet jetzt auch produktiv für eigene Projekte: erste Modellläufe für ein internes Artificial-Life-Projekt (Gyrarium.com, coming soon) auf AWS Spot, 192 Simulationen in 17 Minuten, Kosten höchstens 0,48 US-Dollar."
+    },
+    {
       "id": "aws-credits-application",
       "date": "2026-12-10",
       "title": "Applied for AWS Open Source Credits",
