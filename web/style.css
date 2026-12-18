@@ -957,3 +957,7 @@ html.js[lang="de"] .news[lang="en"], html.js[lang="en"] .news[lang="de"] { displ
 .doc-list a { font-weight: 650; }
 .doc a { color: var(--text); }
 body.doc-page { background: var(--paint-lo); }
+
+.inuse-lead { margin: 0 0 0.75rem; text-align: center; }
+.inuse-note { margin: 0.625rem 0 0; font-size: 0.8125rem; text-align: center; }
+.inuse strong { color: var(--text); font-weight: 650; }

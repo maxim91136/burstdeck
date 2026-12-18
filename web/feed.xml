@@ -4,8 +4,15 @@
   <title>Burstdeck: what's new</title>
   <link rel="self" href="https://burstdeck.dev/feed.xml"/>
   <link href="https://burstdeck.dev/"/>
-  <updated>2026-12-10T00:00:00Z</updated>
+  <updated>2026-12-18T00:00:00Z</updated>
   <author><name>Dreier Labs</name></author>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-18:in-use</id>
+    <title>Burstdeck in use</title>
+    <link href="https://burstdeck.dev/#in-use"/>
+    <updated>2026-12-18T00:00:00Z</updated>
+    <summary>Burstdeck now also runs productive calculations for our own projects: first model runs for an internal artificial-life project (Gyrarium.com, coming soon) on AWS Spot, 192 simulations in 17 minutes, cost at most 0.48 USD.</summary>
+  </entry>
   <entry>
     <id>tag:burstdeck.dev,2026-12-10:aws-credits-application</id>
     <title>Applied for AWS Open Source Credits</title>
