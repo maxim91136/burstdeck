@@ -24,7 +24,7 @@ Burstdeck is not a service you sign up for; you run your own copy, so you need t
 1. **A job** names your code at an exact commit (a public Git repository, or a private one on GitHub), a server size and a time limit.
 2. **Get the price.** The panel reads current AWS prices in your allowed regions and shows the most the run can cost, Spot and normal side by side.
 3. **Approve.** Lift the cover, hold the red button. Only then does a server start, in your own AWS account.
-4. **It runs and cleans up.** The server saves results to your bucket every few minutes and deletes itself when the job ends or the time limit is reached. A hard limit on the server itself ends it even if the panel is offline.
+4. **It runs and cleans up.** The panel shows the last lines your job prints, updated every 10 seconds, so you see what it is doing, not only that the server is up. The server saves results to your bucket every few minutes and deletes itself when the job ends or the time limit is reached. A hard limit on the server itself ends it even if the panel is offline.
 5. **Download the results** from the panel.
 
 Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default because it is usually much cheaper; AWS can reclaim a Spot server with two minutes' notice, and Burstdeck then saves the results right away.

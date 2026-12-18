@@ -691,6 +691,17 @@ export class Deck {
     return { url, file: name, validSeconds: 300 };
   }
 
+  /** The last lines the job printed, for the live view. Plain text, at most 6000 characters; only for a run that has a server. */
+  async live(runId) {
+    const s = await this.load();
+    const run = s.runs[runId];
+    if (!run) throw new DeckError(404, "No such run.");
+    if (!s.config || !run.launchedAt) return { text: "", running: false };
+    const c = await this.credsFor(s.config, "control", {}, { minValidMs: 6 * 60_000 });
+    const text = (await aws.s3Get(this.ctx, c, s.config.region, s.config.bucket, `runs/${run.id}/live.txt`)) || "";
+    return { text: text.slice(-6000), running: ACTIVE.has(run.state) };
+  }
+
   // ---- extras ------------------------------------------------------------------------------------------------
   async priceBoard() {
     const s = await this.load();

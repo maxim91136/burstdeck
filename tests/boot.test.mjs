@@ -99,6 +99,7 @@ function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privat
     dir, r, commit, calls, log: read(join(dir, "log")),
     status: existsSync(statusFile) ? JSON.parse(read(statusFile)) : null,
     results: join(dir, "s3/bd-results/runs/run0001abc/results.tar.gz"),
+    live: read(join(dir, "s3/bd-results/runs/run0001abc/live.txt")),
   };
 }
 
@@ -263,4 +264,20 @@ test("user data starts with the script header at byte 0, also after packing", as
   const u = renderUserData({ recipe: RECIPE_EXAMPLE, runId: "run0001abc", bucket: "b-1x", region: "eu-north-1" });
   assert.ok(u.startsWith("#!/bin/bash\n"), JSON.stringify(u.slice(0, 20)));
   assert.ok(gunzipSync(Buffer.from(await packUserData(u), "base64")).subarray(0, 12).equals(Buffer.from("#!/bin/bash\n")), "no BOM, no blank line");
+});
+
+test("live view: the job's own last lines go to the bucket as a small file, without the boot lines", () => {
+  const s = sandbox({
+    files: { "job.sh": "for i in $(seq 1 60); do echo \"line $i\"; done\nhead -c 500 /dev/zero | tr '\\0' x; echo\nsleep 3\necho 'last line'\n" },
+    recipe: { run: "bash job.sh", hours: 3 },
+    env: { BURSTDECK_LIVE_EVERY: "1" },
+  });
+  assert.equal(s.r.status, 0, s.log);
+  const lines = s.live.trimEnd().split("\n");
+  assert.ok(lines.length <= 30, "at most 30 lines");
+  assert.ok(lines.includes("last line"), "the job's last line is there (the boot's own closing line may follow)");
+  assert.ok(lines.every((l) => l.length <= 300), "long lines are cut");
+  assert.ok(!s.live.includes("Burstdeck run run0001abc"), "the boot lines before the job are not part of it");
+  assert.ok(!s.live.includes("line 1\n"), "only the last lines");
+  assert.ok(s.calls.filter((c) => c.includes("live.txt")).length >= 2, "refreshed while the job runs");
 });

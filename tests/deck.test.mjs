@@ -371,6 +371,19 @@ test("results and log: a 5-minute download link, only for files that exist", asy
   await rejects(deck.resultLink("nope", "log"), 404);
 });
 
+test("live view: the last lines of the job, only for a run that has a server", async () => {
+  const { deck, aws } = await setup();
+  const run = await deck.request("hello");
+  assert.deepEqual(await deck.live(run.id), { text: "", running: false }, "nothing before the server exists");
+  await deck.approve(run.id, run.terms);
+  assert.deepEqual(await deck.live(run.id), { text: "", running: true }, "no file yet");
+  aws.s3.set(`bd-results/runs/${run.id}/live.txt`, "Glas 3 von 8 fertig\n" + "x".repeat(9000));
+  const r = await deck.live(run.id);
+  assert.equal(r.text.length, 6000, "capped");
+  assert.equal(r.running, true);
+  await rejects(deck.live("nope"), 404);
+});
+
 test("market: the other market's price is shown, and one tap switches (the approval follows)", async () => {
   const { deck } = await setup({ recipe: { hours: 2 } });
   const run = await deck.request("hello");

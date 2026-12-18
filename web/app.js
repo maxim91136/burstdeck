@@ -34,6 +34,7 @@ document.documentElement.dataset.skin = skin;
 document.documentElement.lang = lang;
 document.documentElement.classList.add("js"); // lets the style sheet show only the news block of the chosen language
 let T = texts(lang);
+const liveText = new Map(); // run id -> the last lines the job printed (plain text; kept across redraws)
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 const isOpen = (key) => (open.get(key) ? "open" : "");
 
@@ -541,6 +542,7 @@ function running(r) {
     <div class="run-detail">
       <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
       <p>${r.progress ? `${T.progress}: ${esc(r.progress)}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}.` : r.state === "starting" ? T.waitingReport : ""}</p>
+      ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>` : ""}
       <p>${T.costNote}</p>
       ${["starting", "running"].includes(r.state) ? `<button class="key" data-act="stop" data-id="${r.id}">${T.stop}</button>` : ""}
     </div>
@@ -1222,6 +1224,23 @@ main.addEventListener("keydown", (e) => {
 for (const ev of ["pointerdown", "focusin", "click"]) $("#foot-line").addEventListener(ev, (e) => { const a = e.target.closest?.("a.report"); if (a) a.href = reportLink(); });
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 30_000);
+
+// Live view of what the job itself prints: every 10 s, only for an unfolded run that has a server. The text is
+// put in with textContent, never as markup.
+async function pollLive() {
+  if (document.hidden || !state?.runs) return;
+  for (const r of state.runs) {
+    if (!["starting", "running"].includes(r.state) || !open.get(`run:${r.id}`)) continue;
+    try {
+      const { text } = await api(`runs/${r.id}/live`, {});
+      if (!text) continue;
+      liveText.set(r.id, text);
+      const el = document.getElementById(`live-${r.id}`);
+      if (el) { const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; el.textContent = text; if (atEnd) el.scrollTop = el.scrollHeight; }
+    } catch { /* the next try asks again */ }
+  }
+}
+setInterval(pollLive, 10_000);
 // Back in the app (home-screen app, other tab): show the current state at once, not after up to 30 s.
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
