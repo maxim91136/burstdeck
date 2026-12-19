@@ -31,6 +31,7 @@ export class Demo {
     this.started = new Map(); // id -> the run as it looks after approval
     this.tickets = []; // tickets made by "Get the price"
     this.recipes = []; // jobs saved in the demo
+    this.gone = new Set(); // jobs deleted in the demo
     this.n = 0;
   }
 
@@ -64,7 +65,7 @@ export class Demo {
   /** The demo's state: the sample, plus what happened on this page. */
   state() {
     const s = SAMPLE(this.now(), this.lang(), this.region, this.market);
-    s.recipes = [...s.recipes, ...this.recipes];
+    s.recipes = [...s.recipes, ...this.recipes].filter((r) => !this.gone.has(r.id));
     const runs = [...this.tickets, ...s.runs]
       .filter((r) => !this.removed.has(r.id))
       .map((r) => this.started.get(r.id) || r)
@@ -85,6 +86,17 @@ export class Demo {
   handle(path, body = {}) {
     if (path === "state") return this.state();
     const s = this.state();
+    const del = path.match(/^recipes\/([a-z0-9-]+)\/delete$/);
+    if (del) {
+      if (s.runs.some((r) => r.recipeId === del[1] && ["requested", "launching", "starting", "running", "ending", "stopping"].includes(r.state))) throw Object.assign(new Error(this.words().busy), { status: 409 });
+      this.gone.add(del[1]); this.recipes = this.recipes.filter((r) => r.id !== del[1]);
+      return { ok: true };
+    }
+    if (path === "runs/clear") {
+      const old = s.runs.filter((r) => !["requested", "launching", "starting", "running", "ending", "stopping"].includes(r.state) && !r.launchedAt);
+      for (const r of old) this.removed.add(r.id);
+      return { ok: true, removed: old.length };
+    }
     if (path === "runs") {
       const recipe = s.recipes.find((r) => r.id === body.recipeId);
       if (!recipe) throw Object.assign(new Error(this.words().unknown), { status: 404 });
@@ -108,7 +120,7 @@ export class Demo {
       this.inputs.set(f[1], body.remove ? list : [...list, { name: body.name, bytes: body.bytes, sha256: body.sha256, uploadedAt: this.now().toISOString() }]);
       return {};
     }
-    const m = path.match(/^runs\/([^/]+)\/(approve|reject|requote|result|stop)$/);
+    const m = path.match(/^runs\/([^/]+)\/(approve|reject|requote|result|stop|remove)$/);
     if (!m) return {};
     const [, id, act] = m;
     const run = s.runs.find((r) => r.id === id);
@@ -116,6 +128,10 @@ export class Demo {
     if (!run) return {};
     if (act === "approve") { this.started.set(id, this.start(run)); return { state: "starting" }; }
     if (act === "reject") { this.removed.add(id); return { state: "rejected" }; }
+    if (act === "remove") {
+      if (["requested", "launching", "starting", "running", "ending", "stopping"].includes(run.state)) throw Object.assign(new Error(this.words().busy), { status: 409 });
+      this.removed.add(id); return { ok: true, removed: 1 };
+    }
     if (act === "stop") { this.removed.add(id); return { state: "stopped" }; }
     if (act === "requote") {
       const own = this.tickets.findIndex((t) => t.id === id);

@@ -33,6 +33,7 @@ const RULES = [
   R("AWS returned no price in any allowed region \\((.+)\\)\\. Without a price there is no start\\.", (m) => `AWS hat in keiner erlaubten Region einen Preis genannt (${m[1]}). Ohne Preis kein Start.`),
   R("AWS returned no price for (.+?) \\((.+?)\\) in (.+?)\\. Pick another region\\.", (m) => `AWS nennt keinen Preis für ${m[1]} (${m[2] === "spot" ? "Spot" : "normal"}) in ${m[3]}. Wähl eine andere Region.`),
   R("Only a waiting request can get a new quote\\.", "Nur eine wartende Anfrage bekommt einen neuen Preis."),
+  R("This run is not finished\\. Reject or stop it first\\.", "Dieser Lauf ist noch nicht fertig. Lehne ihn zuerst ab oder stoppe ihn."),
   R("Only a waiting request can be rejected\\.", "Nur eine wartende Anfrage kann abgelehnt werden."),
   R("This run is (.+?); only a waiting request can be approved\\.", (m) => `Dieser Lauf ist im Zustand „${m[1]}“; freigeben lässt sich nur eine wartende Anfrage.`),
   R("What you approved is not what is waiting\\. Reload and look again\\.", "Was du freigegeben hast, ist nicht das, was wartet. Lad neu und schau noch einmal."),

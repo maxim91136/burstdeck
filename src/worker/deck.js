@@ -124,7 +124,7 @@ export class Deck {
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
     // round in the middle of a launch can never act on an outdated copy of the state.
-    for (const m of ["connect", "saveRecipe", "deleteRecipe", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend", "budget", "budgetCreate", "budgetChange"]) {
+    for (const m of ["connect", "saveRecipe", "deleteRecipe", "removeRun", "clearRuns", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend", "budget", "budgetCreate", "budgetChange"]) {
       const fn = this[m].bind(this);
       this[m] = (...args) => this.exclusive(() => fn(...args));
     }
@@ -260,6 +260,29 @@ export class Deck {
     delete s.recipes[id];
     await this.save(s);
     return { ok: true };
+  }
+
+  /**
+   * Takes one finished run off the list. Only the panel's note is dropped: nothing at AWS is touched, results and
+   * log stay in the bucket. Waiting and running jobs stay (a waiting one is rejected, a running one is stopped).
+   */
+  async removeRun(id) {
+    const s = await this.load();
+    const run = s.runs[id];
+    if (!run) throw new DeckError(404, "No such run.");
+    if (ACTIVE.has(run.state) || run.state === "requested") throw new DeckError(409, "This run is not finished. Reject or stop it first.");
+    delete s.runs[id];
+    await this.save(s);
+    return { ok: true, removed: 1 };
+  }
+
+  /** Takes every finished run off the list that never started a server (rejected, expired, failed to start). Runs with results stay. */
+  async clearRuns() {
+    const s = await this.load();
+    const gone = Object.values(s.runs).filter((r) => !ACTIVE.has(r.state) && r.state !== "requested" && !r.launchedAt);
+    for (const r of gone) delete s.runs[r.id];
+    if (gone.length) await this.save(s);
+    return { ok: true, removed: gone.length };
   }
 
   // ---- quote and request ------------------------------------------------------------------------------------

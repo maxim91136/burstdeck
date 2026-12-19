@@ -552,7 +552,8 @@ function running(r) {
 function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
     <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
-      <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button></li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
+      <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button>
+      ${s.runs.some((x) => x.recipeId === r.id && (x.state === "requested" || LIVE.includes(x.state))) ? "" : `<span class="dl">${sureBtn("delete-job", r.id, T.deleteJob, T.deleteJobSure)}</span>`}</li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
   // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
   if (!wide.matches) return list + recipeForm();
   const isOpenNow = Boolean(open.get("form"));
@@ -713,14 +714,25 @@ function othersCard(o) {
   return parts.join("");
 }
 
+// A button that asks once more before it deletes: the first tap turns it red and says "Really?", the second does it.
+// Falls back after 6 s. No browser dialog.
+let sure = "";
+let sureTimer = 0;
+const sureBtn = (act, id, label, ask) => {
+  const on = sure === `${act}:${id}`;
+  return `<button class="key quiet${on ? " sure" : ""}" data-act="${act}" data-id="${esc(id)}" ${on ? 'aria-live="polite"' : ""}>${on ? ask : label}</button>`;
+};
+
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
   const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}${!r.error && r.detail && r.state !== "done" ? `. ${esc(sentenceCase(say(r.detail)))}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
-      ${r.launchedAt ? `<span class="dl"><button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button></span>` : ""}</li>`;
+      <span class="dl">${r.launchedAt ? `<button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button>` : ""}${sureBtn("remove-run", r.id, T.removeRun, r.launchedAt ? T.removeRunSureResults : T.removeRunSure)}</span></li>`;
   // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.
   const { first, rest } = L.pastAtAGlance(runs);
-  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}`;
+  const unstarted = runs.filter((r) => !r.launchedAt).length; // rejected, expired, failed to start: nothing to keep
+  const clear = unstarted > 1 ? `<p class="rp-clear">${sureBtn("clear-runs", "all", T.clearUnstarted(unstarted), T.clearUnstartedSure(unstarted))}</p>` : "";
+  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}${clear}`;
 }
 
 function how(openIt) {
@@ -966,9 +978,23 @@ main.addEventListener("click", async (e) => {
     render(); main.querySelector(`[data-act=draft][data-field=${b.dataset.field}][data-value="${v}"]`)?.focus(); return;
   }
   const id = b.dataset.id;
+  if (["delete-job", "remove-run", "clear-runs"].includes(b.dataset.act)) {
+    const key = `${b.dataset.act}:${id}`;
+    clearTimeout(sureTimer);
+    if (sure !== key) { // first tap: ask
+      sure = key; render();
+      main.querySelector(`[data-act="${b.dataset.act}"][data-id="${id}"]`)?.focus({ preventScroll: true });
+      sureTimer = setTimeout(() => { sure = ""; render(); }, 6000);
+      return;
+    }
+    sure = "";
+  }
   b.disabled = true;
   try {
     switch (b.dataset.act) {
+      case "delete-job": await api(`recipes/${id}/delete`, {}); toast(preview ? T.demoJobDeleted : T.jobDeleted); break;
+      case "remove-run": await api(`runs/${id}/remove`, {}); toast(T.runRemoved); break;
+      case "clear-runs": { const r = await api("runs/clear", {}); toast(T.runsCleared(r.removed ?? 0)); break; }
       // Every request starts on Spot; one tap on the ticket switches to normal.
       case "request": {
         let r;
