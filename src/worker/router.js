@@ -14,6 +14,8 @@ const ROUTES = [
   ["POST", /^\/api\/connect$/, "connect", (b) => [b.connection]],
   ["POST", /^\/api\/recipes$/, "saveRecipe", (b) => [b]],
   ["POST", /^\/api\/recipes\/([a-z0-9-]+)\/delete$/, "deleteRecipe", (b, m) => [m[1]]],
+  ["POST", /^\/api\/runs\/clear$/, "clearRuns", () => []],
+  ["POST", /^\/api\/runs\/([a-z0-9]+)\/remove$/, "removeRun", (b, m) => [m[1]]],
   ["POST", /^\/api\/runs$/, "request", (b) => [b.recipeId, typeof b.market === "string" ? b.market : undefined]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/approve$/, "approve", (b, m) => [m[1], b.terms, typeof b.githubToken === "string" ? b.githubToken : undefined]],
   ["POST", /^\/api\/runs\/([a-z0-9]+)\/reject$/, "reject", (b, m) => [m[1]]],

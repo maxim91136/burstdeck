@@ -187,6 +187,39 @@ test("reject and expiry start nothing", async () => {
   assert.equal(aws.instances.size, 0);
 });
 
+test("finished runs can be taken off the list; waiting and running ones cannot", async () => {
+  const { deck } = await setup();
+  const a = await deck.request("hello");
+  await rejects(deck.removeRun(a.id), 409, /not finished/);
+  await deck.reject(a.id);
+  const b = await deck.request("hello");
+  await deck.reject(b.id);
+  const c = await deck.request("hello");
+  assert.deepEqual(await deck.removeRun(a.id), { ok: true, removed: 1 });
+  await rejects(deck.removeRun(a.id), 404);
+  assert.deepEqual(await deck.clearRuns(), { ok: true, removed: 1 }, "only the other rejected one");
+  const ids = (await deck.state()).runs.map((r) => r.id);
+  assert.deepEqual(ids, [c.id], "the waiting request stays");
+});
+
+test("a run that started a server is not touched by clearRuns, and removeRun leaves AWS alone", async () => {
+  const { deck, aws } = await setup();
+  const run = await deck.request("hello");
+  await deck.approve(run.id, run.terms);
+  await rejects(deck.removeRun(run.id), 409, /not finished/);
+  aws.advance();
+  await deck.stop(run.id);
+  await rejects(deck.removeRun(run.id), 409, /not finished/);
+  aws.report(run.id, "stopped", { detail: "stopped from outside" });
+  aws.advance();
+  await deck.reconcile();
+  const before = aws.instances.size;
+  assert.deepEqual(await deck.clearRuns(), { ok: true, removed: 0 });
+  await deck.removeRun(run.id);
+  assert.equal(aws.instances.size, before);
+  assert.equal((await deck.state()).runs.length, 0);
+});
+
 test("setup check: green on a good account, names what is missing otherwise", async () => {
   const { deck, aws } = await setup();
   let c = await deck.setupCheck();
