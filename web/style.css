@@ -264,6 +264,10 @@ details[open] > summary .chev svg { transform: rotate(0deg); }
 .ledbar i.now { animation: blink 1.2s steps(2, jump-none) infinite; }
 .run-sub { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; color: var(--text-2); }
 .run-sub .state { color: var(--text); }
+.run-progress { grid-column: 1 / -1; font-size: 0.875rem; color: var(--text-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.conn-lost { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; margin: 0 auto 1rem; width: calc(100% - 1.5rem); max-width: 60rem; box-sizing: border-box; padding: 0.75rem 1rem; border: 1px solid var(--amber); border-radius: 0.75rem; color: var(--text); font-size: 0.9375rem; position: sticky; top: 0.5rem; z-index: 20; background: var(--paint-lo); }
+.conn-lost[hidden], .live-lost[hidden] { display: none; }
+.run-detail .live-lost { color: var(--amber); }
 .run-detail { margin: 0.75rem 0 0; font-size: 0.9375rem; color: var(--text-2); overflow-wrap: anywhere; }
 .run-detail p { margin: 0 0 0.5rem; }
 .run-detail .live { margin: 0 0 0.75rem; padding: 0.625rem 0.75rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8125rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-2); background: var(--bg-2, rgba(127, 127, 127, 0.12)); border-radius: 0.5rem; }
