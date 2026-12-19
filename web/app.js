@@ -34,6 +34,7 @@ document.documentElement.dataset.skin = skin;
 document.documentElement.lang = lang;
 document.documentElement.classList.add("js"); // lets the style sheet show only the news block of the chosen language
 let T = texts(lang);
+const liveLost = new Set(); // runs whose last live request failed: the panel says so instead of looking frozen
 const liveText = new Map(); // run id -> the last lines the job printed (plain text; kept across redraws)
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 const isOpen = (key) => (open.get(key) ? "open" : "");
@@ -538,11 +539,13 @@ function running(r) {
       <span class="run-cost">${money(r.spentCentsUpTo ?? 0)} <span class="of">${T.of} ${money(r.maxCents)}</span></span>
       <span class="ledbar" role="img" aria-label="${T.percentUsed(Math.round(used * 100), r.hours)}">${cells}</span>
       <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
+      ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(r.progress)}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
     </summary>
     <div class="run-detail">
       <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
-      <p>${r.progress ? `${T.progress}: ${esc(r.progress)}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}.` : r.state === "starting" ? T.waitingReport : ""}</p>
-      ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>` : ""}
+      ${!r.progress && r.state === "starting" ? `<p>${T.waitingReport}</p>` : ""}
+      ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
+      <p class="live-lost" id="live-lost-${r.id}" role="status" ${liveLost.has(r.id) ? "" : "hidden"}>${T.liveLost}</p>` : ""}
       <p>${T.costNote}</p>
       ${["starting", "running"].includes(r.state) ? `<button class="key" data-act="stop" data-id="${r.id}">${T.stop}</button>` : ""}
     </div>
@@ -1091,13 +1094,31 @@ main.addEventListener("click", async (e) => {
   }
 });
 
+// The panel lost its connection (no network, or the login ran out): keep the last state on the page and say how
+// old it is. Reloading stays a tap, because it would drop files picked for a run that waits for its approval.
+const conn = document.createElement("div");
+conn.className = "conn-lost"; conn.hidden = true; conn.setAttribute("role", "status");
+conn.addEventListener("click", (e) => { if (e.target.closest("button")) location.reload(); });
+main.before(conn);
+function connection(ok) {
+  if (!ok && conn.hidden) conn.innerHTML = `<span>${esc(T.connLost(time(state.now)))}</span><button class="key">${T.reload}</button>`;
+  conn.hidden = ok;
+}
+
 async function refresh() {
   // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
   if (document.activeElement?.closest?.("#recipe-form, .budget-form") || document.activeElement?.classList?.contains("token-in")) return;
   readDraft();
+  let next;
+  try { next = await api("state"); } catch (e) {
+    if (state) connection(false); else main.innerHTML = `<p class="quiet-empty well">${esc(e.message)}</p>`;
+    return;
+  }
+  connection(true);
+  liveLost.clear();
   try {
-    state = await api("state");
+    state = next;
     render();
     if (showTicket) { // the ticket that "Get the price" just made, or the one already waiting
       const t = main.querySelector(`.ticket[data-id="${CSS.escape(showTicket)}"]`) || main.querySelector(`[data-id="${CSS.escape(showTicket)}"]`);
@@ -1259,12 +1280,18 @@ async function pollLive() {
     if (!["starting", "running"].includes(r.state) || !open.get(`run:${r.id}`)) continue;
     try {
       const { text } = await api(`runs/${r.id}/live`, {});
+      showLiveLost(r.id, false);
       if (!text) continue;
       liveText.set(r.id, text);
       const el = document.getElementById(`live-${r.id}`);
       if (el) { const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 8; el.textContent = text; if (atEnd) el.scrollTop = el.scrollHeight; }
-    } catch { /* the next try asks again */ }
+    } catch { showLiveLost(r.id, true); /* the next try asks again */ }
   }
+}
+function showLiveLost(id, lost) {
+  if (lost) liveLost.add(id); else liveLost.delete(id);
+  const el = document.getElementById(`live-lost-${id}`);
+  if (el) el.hidden = !lost;
 }
 setInterval(pollLive, 10_000);
 // Back in the app (home-screen app, other tab): show the current state at once, not after up to 30 s.
