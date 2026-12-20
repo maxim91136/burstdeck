@@ -265,14 +265,14 @@ const sampleTag = (r) => (r.sample ? ` <span class="sample-tag">${T.sample}</spa
 function accounts(s) {
   if (showcase) return `<a class="key acct" href="${L.installUrl(lang)}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.installOwn}<span class="acct-go">GitHub</span></a>`
     + `<button type="button" class="key acct" data-act="open-guide" data-part="0">${T.howItWorks}</button>`
-    + `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary><p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>`
+    + `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary><div class="acct-pop"><button type="button" class="acct-x" data-act="close-pop" aria-label="${T.close}">×</button><p>${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></div></details>`
     + `<a class="key acct" href="mailto:${L.REPORT_MAIL}">${T.contact}</a>`;
   const region = s.region || "us-east-1";
   const aws = s.configured
     ? `<a class="key acct" href="https://${region}.console.aws.amazon.com/console/home?region=${region}" target="_blank" rel="noopener"><span class="lamp" data-on="green" aria-hidden="true"></span>${T.awsConnected}<span class="acct-go">${T.openConsole}</span></a>`
     : `<a class="key acct" href="https://aws.amazon.com/resources/create-account/" target="_blank" rel="noopener"><span class="lamp" data-on="red" aria-hidden="true"></span>${T.awsNotConnected}<span class="acct-go">${T.createAccount}</span></a>`;
   const rights = s.configured ? `<details class="acct-why"><summary class="key acct">${T.rightsBtn}</summary>
-    <p class="acct-pop">${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></details>` : "";
+    <div class="acct-pop"><button type="button" class="acct-x" data-act="close-pop" aria-label="${T.close}">×</button><p>${esc(T.rightsText)} <button type="button" class="linklike" data-act="open-guide" data-part="2">${T.rightsMore}</button></p></div></details>` : "";
   return `${aws}${rights}<a class="key acct" href="https://github.com/" target="_blank" rel="noopener"><svg class="acct-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h5l1.5 1.5H14v7.5H2z"/></svg>GitHub<span class="acct-go">${T.openGithub}</span></a>`;
 }
 
@@ -539,7 +539,7 @@ function running(r) {
       <span class="run-cost">${money(r.spentCentsUpTo ?? 0)} <span class="of">${T.of} ${money(r.maxCents)}</span></span>
       <span class="ledbar" role="img" aria-label="${T.percentUsed(Math.round(used * 100), r.hours)}">${cells}</span>
       <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
-      ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(r.progress)}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
+      ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(L.utcToLocal(lang, r.progress, r.reportedAt || state.now))}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
     </summary>
     <div class="run-detail">
       <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
@@ -829,6 +829,12 @@ function fillColumns() {
     (cards.filter((c) => c.open).at(-1) || cards.at(-1))?.classList.add("fill");
   }
 }
+
+document.addEventListener("click", (e) => {
+  const x = e.target.closest?.('[data-act="close-pop"]');
+  for (const d of document.querySelectorAll("details.acct-why[open]")) if (x || !d.contains(e.target)) d.open = false;
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const d of document.querySelectorAll("details.acct-why[open]")) d.open = false; });
 
 function wire() {
   for (const d of main.querySelectorAll("details[data-key]")) d.addEventListener("toggle", () => {

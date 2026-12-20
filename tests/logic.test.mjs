@@ -134,3 +134,12 @@ test("the install guide opens in the reader's language", () => {
   assert.match(L.installUrl("de"), /INSTALL\.de\.md$/);
   assert.match(L.installUrl("en"), /\/INSTALL\.md$/);
 });
+
+import { utcToLocal } from "../web/logic.js";
+import { test as _t } from "node:test";
+import _assert from "node:assert/strict";
+_t("utcToLocal: UTC clock times in job progress become local, other text stays", () => {
+  const out = utcToLocal("en-GB", "15.5 min, fertig gegen 13:09 UTC, x", "2026-12-20T13:05:00Z");
+  _assert.ok(!out.includes("UTC"));
+  _assert.equal(utcToLocal("de", "kein Zeitpunkt 99:99", "2026-12-20T13:05:00Z"), "kein Zeitpunkt 99:99");
+});
