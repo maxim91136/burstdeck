@@ -23,6 +23,13 @@ export function clock(lang, iso, now = new Date()) {
     : d.toLocaleString(lang, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Clock times a job writes as "13:09 UTC" shown in the viewer's own time zone ("14:09"). `ref` (ISO) gives the UTC date. */
+export function utcToLocal(lang, text, ref = new Date().toISOString()) {
+  const day = new Date(ref).toISOString().slice(0, 10);
+  return String(text ?? "").replace(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s?UTC\b/g, (_, h, m) =>
+    new Date(`${day}T${h.padStart(2, "0")}:${m}:00Z`).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }));
+}
+
 /** Whole minutes from a to b, never negative. */
 export const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
 
