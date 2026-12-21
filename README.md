@@ -57,7 +57,7 @@ A project by Dreier Labs. Contact: kontakt@burstdeck.dev
 
 ## Funding
 
-On 2026-12-09 Burstdeck and Beweislage together applied to the AWS Open Source Credits program for 10,000 USD in AWS credits for 12 months. AWS confirmed receipt; there is no decision yet. The credits would pay for compute runs on AWS. This note will say so if the application is declined, and what was granted if it is approved. Nothing is promised until then.
+On 2026-12-09 Burstdeck and Beweislage together applied to the AWS Open Source Credits program for 10,000 USD in AWS credits for 12 months. AWS confirmed receipt. On 2026-12-21 AWS rejected the application and gave no reason. Compute runs for Beweislage are on hold for now; Burstdeck itself is not affected.
 
 ## License
 

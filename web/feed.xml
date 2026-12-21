@@ -4,8 +4,15 @@
   <title>Burstdeck: what's new</title>
   <link rel="self" href="https://burstdeck.dev/feed.xml"/>
   <link href="https://burstdeck.dev/"/>
-  <updated>2026-12-18T00:00:00Z</updated>
+  <updated>2026-12-21T00:00:00Z</updated>
   <author><name>Dreier Labs</name></author>
+  <entry>
+    <id>tag:burstdeck.dev,2026-12-21:aws-credits-rejected</id>
+    <title>AWS Open Source Credits: application rejected</title>
+    <link href="https://github.com/maxim91136/burstdeck#funding"/>
+    <updated>2026-12-21T00:00:00Z</updated>
+    <summary>AWS rejected the joint application of Burstdeck and Beweislage on 2026-12-21 and gave no reason. Compute runs for Beweislage are on hold; Burstdeck is not affected.</summary>
+  </entry>
   <entry>
     <id>tag:burstdeck.dev,2026-12-18:in-use</id>
     <title>Burstdeck in use</title>
