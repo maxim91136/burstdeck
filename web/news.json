@@ -4,6 +4,15 @@
   "author": "Dreier Labs",
   "entries": [
     {
+      "id": "aws-credits-rejected",
+      "date": "2026-12-21",
+      "title": "AWS Open Source Credits: application rejected",
+      "link": "https://github.com/maxim91136/burstdeck#funding",
+      "summary": "AWS rejected the joint application of Burstdeck and Beweislage on 2026-12-21 and gave no reason. Compute runs for Beweislage are on hold; Burstdeck is not affected.",
+      "title_de": "AWS-Open-Source-Guthaben: Antrag abgelehnt",
+      "summary_de": "AWS hat den gemeinsamen Antrag von Burstdeck und Beweislage am 21.12.2026 abgelehnt und keinen Grund genannt. Die Rechenläufe für Beweislage ruhen; Burstdeck ist nicht betroffen."
+    },
+    {
       "id": "in-use",
       "date": "2026-12-18",
       "title": "Burstdeck in use",
