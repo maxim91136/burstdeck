@@ -3,7 +3,7 @@
 // Nothing here is guessed silently: every suggestion is shown to the person, who can change it.
 import { validRepo } from "../shared/recipe.js";
 
-export const PROBES = ["run.sh", "main.py", "run.py", "app.py", "requirements.txt", "pyproject.toml", "package.json", "Makefile"];
+export const PROBES = ["run.sh", "main.py", "run.py", "app.py", "requirements.txt", "pyproject.toml", "package.json", "Cargo.toml", "go.mod", "Makefile"];
 
 export class RepoError extends Error {}
 
@@ -40,13 +40,18 @@ export function suggest(files) {
   if (has("requirements.txt")) setup.push("apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt");
   else if (has("pyproject.toml")) setup.push("apt-get install -y -q python3-pip && pip3 install --break-system-packages .");
   if (has("package.json")) setup.push("apt-get install -y -q nodejs npm && npm install");
+  if (has("Cargo.toml")) setup.push("apt-get install -y -q cargo");
+  if (has("go.mod")) setup.push("apt-get install -y -q golang-go");
   const run = has("run.sh") ? "bash run.sh"
     : has("main.py") ? "python3 main.py"
     : has("run.py") ? "python3 run.py"
     : has("app.py") ? "python3 app.py"
     : has("package.json") ? "npm start"
+    : has("Cargo.toml") ? "cargo run --release"
+    : has("go.mod") ? "go run ."
     : has("Makefile") ? "make"
     : "";
+  if (run === "make") setup.push("apt-get install -y -q build-essential"); // Ubuntu's server image has no make
   return { setup: setup.join(" && "), run };
 }
 

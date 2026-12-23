@@ -1,7 +1,8 @@
 // The panel end to end against the fake AWS (which enforces the real generated policies).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Deck, parseConnection, QUOTE_VALID_MS, GRACE_MS, REPORT_WITHIN_MS, ORPHAN_AFTER_MS } from "../src/worker/deck.js";
+import { Deck, parseConnection, QUOTE_VALID_MS, GRACE_MS, REPORT_WITHIN_MS, ORPHAN_AFTER_MS, VISIBLE_AFTER_MS, FAILED_START_WATCH_MS } from "../src/worker/deck.js";
+import { suggest } from "../src/worker/repo.js";
 import { FakeAws, Clock, MemoryStorage, CONNECTION, PANEL } from "./helpers/fake-aws.mjs";
 import { RECIPE_EXAMPLE } from "../src/shared/recipe.js";
 
@@ -454,4 +455,93 @@ test("price board: cheapest allowed region per model, and a cheaper region outsi
   assert.equal(large.region, "eu-north-1");
   assert.deepEqual(large.elsewhere, { region: "us-east-2", usdPerHour: "0.0900" });
   assert.equal(board.ranked.find((o) => o.type === "c7a.medium").elsewhere, undefined);
+});
+
+test("watchdog: one region that does not answer never stops the watch over the others", async () => {
+  const { deck, aws, clock } = await setup({ recipe: { hours: 1 } });
+  const run = await deck.request("hello");
+  await deck.approve(run.id, run.terms);
+  aws.advance(); aws.report(run.id, "running"); await deck.reconcile();
+  aws.instances.set("i-stray", { id: "i-stray", region: "us-east-1", type: "c7a.large", state: "running", launchTime: clock.now().toISOString(), tags: { "burstdeck:managed": "true", "burstdeck:run": "unknownrun1" } });
+  clock.add(ORPHAN_AFTER_MS + GRACE_MS + 1);
+  const real = aws.fetch; const down = new Set([run.region]);
+  aws.fetch = (u, i) => {
+    if ([...down].some((r) => new URL(u).hostname === `ec2.${r}.amazonaws.com`)) return Promise.reject(new Error("network"));
+    return real(u, i);
+  };
+  const res = await deck.reconcile();
+  assert.deepEqual(res.actions.map((a) => a.instanceId), ["i-stray"], "the stray server elsewhere is still terminated");
+  assert.equal(res.problems[0].region, run.region);
+  assert.equal((await deck.state()).runs[0].state, "running", "a run in the silent region is not declared lost");
+  down.clear();
+  assert.match((await deck.reconcile()).actions[0].why, /Past its 1 h limit/, "the next round catches up");
+  aws.fetch = () => Promise.reject(new Error("network"));
+  await assert.rejects(deck.reconcile(), "nothing readable at all is an error, not a quiet success");
+});
+
+test("watchdog: a terminate call that fails is tried again, and the rest of the round is kept", async () => {
+  const { deck, aws, clock } = await setup({ recipe: { hours: 1 } });
+  const run = await deck.request("hello");
+  await deck.approve(run.id, run.terms);
+  aws.advance(); aws.report(run.id, "running"); await deck.reconcile();
+  clock.add(3600_000 + GRACE_MS + 1);
+  aws.fail.TerminateInstances = { code: "RequestLimitExceeded", message: "slow down", status: 503 };
+  const first = await deck.reconcile();
+  assert.equal(first.actions.length, 0);
+  assert.match(first.problems[0].why, /RequestLimitExceeded/);
+  assert.equal((await deck.state()).runs[0].state, "running");
+  delete aws.fail.TerminateInstances;
+  assert.equal((await deck.reconcile()).actions.length, 1);
+});
+
+test("watchdog: a server AWS does not list yet is not lost", async () => {
+  const { deck, aws, clock } = await setup();
+  const run = await deck.request("hello");
+  await deck.approve(run.id, run.terms);
+  const [id, inst] = [...aws.instances][0];
+  aws.instances.delete(id);
+  await deck.reconcile();
+  assert.equal((await deck.state()).runs[0].state, "starting");
+  aws.instances.set(id, inst); aws.advance(); clock.add(60_000); aws.report(run.id, "running");
+  assert.equal((await deck.reconcile()).actions.length, 0, "and it is certainly not terminated");
+  assert.equal((await deck.state()).runs[0].state, "running");
+  aws.instances.delete(id); aws.s3.clear(); clock.add(VISIBLE_AFTER_MS);
+  await deck.reconcile();
+  assert.equal((await deck.state()).runs[0].state, "lost", "gone for good is still noticed");
+});
+
+test("a start whose answer got lost: the server is found and terminated within minutes", async () => {
+  const { deck, aws, clock } = await setup();
+  const run = await deck.request("hello");
+  const real = aws.fetch;
+  aws.fetch = async (u, i) => {
+    const r = await real(u, i);
+    if (String(i?.body).includes("Action=RunInstances") && !String(i.body).includes("DryRun")) throw new Error("connection reset");
+    return r;
+  };
+  assert.equal((await deck.approve(run.id, run.terms)).state, "launch_failed");
+  aws.fetch = real;
+  assert.equal(await deck.watch(), "soon");
+  assert.equal((await deck.reconcile()).actions.length, 1);
+  clock.add(FAILED_START_WATCH_MS);
+  assert.equal(await deck.watch(), "idle");
+});
+
+test("looking up other servers' prices never writes the state back", async () => {
+  const { deck, aws, storage } = await setup();
+  const run = await deck.request("hello");
+  const real = aws.fetch; let release; const gate = new Promise((r) => { release = r; });
+  aws.fetch = async (u, i) => { if (String(u).includes("api.pricing.")) await gate; return real(u, i); };
+  const lookup = deck.otherPrice({ type: "c7a.large", market: "on-demand", region: "eu-north-1" });
+  await deck.approve(run.id, run.terms);
+  release();
+  assert.equal((await lookup).usdPerHour, "0.1228");
+  assert.equal((await storage.get("runs"))[run.id].state, "starting", "the approval that happened meanwhile stays");
+});
+
+test("repository suggestions also cover Rust, Go and make", () => {
+  assert.deepEqual(suggest(["Cargo.toml"]), { setup: "apt-get install -y -q cargo", run: "cargo run --release" });
+  assert.deepEqual(suggest(["go.mod", "Makefile"]), { setup: "apt-get install -y -q golang-go", run: "go run ." });
+  assert.deepEqual(suggest(["Makefile"]), { setup: "apt-get install -y -q build-essential", run: "make" }, "Ubuntu's server image has no make");
+  assert.deepEqual(suggest(["Makefile", "run.sh"]), { setup: "", run: "bash run.sh" });
 });

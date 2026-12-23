@@ -150,3 +150,33 @@ test("input files: raw bytes with a size, through to the deck; names are checked
   assert.equal(calls[0][3], 3, "the size from content-length");
   assert.equal((await run(req("/api/runs/abc123/inputs/x.bin", { method: "PUT", token, headers: { "x-burstdeck": "1", "content-type": "application/octet-stream" }, body: "abc" }))).status, 411, "no size, no upload");
 });
+
+test("access: a rotated Cloudflare key is picked up at once, but unknown keys cannot make the panel ask without end", async () => {
+  resetAccessCache();
+  let served = [{ ...pub, kid: "old" }], asked = 0, t = Date.now();
+  const opts = { fetch: async () => { asked++; return new Response(JSON.stringify({ keys: served })); }, now: () => new Date(t) };
+  const token = await accessToken({ exp: Math.floor(t / 1000) + 3600 });
+  assert.match(await checkAccess(req("/", { token }), ENV, opts), /unknown key/);
+  served = [pub];
+  assert.match(await checkAccess(req("/", { token }), ENV, opts), /unknown key/);
+  assert.equal(asked, 1, "within a minute the list is not fetched again");
+  t += 60_000;
+  assert.equal(await checkAccess(req("/", { token }), ENV, opts), null, "no lockout until the hour is over");
+  t += 1800_000;
+  await checkAccess(req("/", { token }), ENV, opts);
+  assert.equal(asked, 2, "a known key stays cached");
+});
+
+test("access: the team may be pasted as a whole address; a broken signature is refused, not a crash", async () => {
+  resetAccessCache();
+  const token = await accessToken();
+  for (const team of ["team.cloudflareaccess.com", "https://team.cloudflareaccess.com/", " Team "]) assert.equal(await checkAccess(req("/", { token }), { ...ENV, ACCESS_TEAM: team, ACCESS_AUD: ` ${AUD} ` }, { fetch: certs }), null, team);
+  assert.match(await checkAccess(req("/", { token: token.replace(/[^.]+$/, "%%%") }), ENV, { fetch: certs }), /Malformed/);
+});
+
+test("health: names settings that are filled in but malformed, never their values", async () => {
+  const good = { PANEL_URL: "https://deck.example.com", ACCESS_TEAM: "my-team", ACCESS_AUD: AUD };
+  const health = async (env) => (await run(req("/api/health"), env)).json();
+  assert.deepEqual(await health(good), { ok: true, missing: [] });
+  assert.deepEqual(await health({ ...good, PANEL_URL: "deck.example.com", ACCESS_AUD: "my app" }), { ok: false, missing: [], wrong: ["PANEL_URL", "ACCESS_AUD"] });
+});

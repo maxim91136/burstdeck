@@ -31,6 +31,8 @@ export const REQUEST_VALID_MS = 24 * 3600_000;
 export const GRACE_MS = 15 * 60_000;        // after the hard limit, the panel terminates the server itself
 export const REPORT_WITHIN_MS = 20 * 60_000; // a server that has not written to S3 by then is terminated
 export const ORPHAN_AFTER_MS = 60 * 60_000;
+export const VISIBLE_AFTER_MS = 5 * 60_000; // a new server may take a moment to show up in AWS's own lists
+export const FAILED_START_WATCH_MS = 30 * 60_000;
 export const MAX_RUNS = 100;
 export const SHOW_REGIONS = 5; // regions priced in full on each request, at least
 const byPrice = (a, b) => a.q.maxMicro - b.q.maxMicro || a.region.localeCompare(b.region);
@@ -120,11 +122,12 @@ export class Deck {
     this.creds = new Map();
     // Read only: the other servers in the account (needs the stack's watch role; without it the card says how).
     this.others = new OtherServers({ list: () => this.listOtherServers(), price: (sv) => this.otherPrice(sv), now: this.ctx.now });
+    this.otherPrices = { cache: {} };
     this.inflight = new Map();
     this.queue = Promise.resolve();
     // Every method that changes state runs strictly one after another, so a double tap or a watchdog
     // round in the middle of a launch can never act on an outdated copy of the state.
-    for (const m of ["connect", "saveRecipe", "deleteRecipe", "removeRun", "clearRuns", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend", "budget", "budgetCreate", "budgetChange"]) {
+    for (const m of ["connect", "saveRecipe", "deleteRecipe", "removeRun", "clearRuns", "request", "requote", "reject", "approve", "stop", "reconcile", "priceBoard", "spend", "budget", "budgetCreate", "budgetChange", "removeInput", "addInput"]) {
       const fn = this[m].bind(this);
       this[m] = (...args) => this.exclusive(() => fn(...args));
     }
@@ -215,12 +218,14 @@ export class Deck {
   /** Current hourly price of a server that is not Burstdeck's: Spot price now, or the on-demand list price. */
   async otherPrice(sv) {
     if (!sv.type || !sv.region) return null;
-    const s = await this.load();
-    const c = await this.credsFor(s.config, "control");
+    // The price list is only read here and kept in memory: this runs next to approvals and the watchdog, so it
+    // must never write its (by then outdated) copy of the state back.
+    const { config } = await this.load();
+    const c = await this.credsFor(config, "control");
+    const s = this.otherPrices;
     const p = sv.market === "spot"
       ? await this.cachedPrice(s, `spot:${sv.region}:${sv.type}`, 10 * 60_000, () => prices.spotHourly(this.ctx, c, sv.region, sv.type))
       : (await this.cachedPrice(s, `od:${sv.type}`, 24 * 3600_000, () => prices.onDemandByRegion(this.ctx, c, sv.type)))?.byRegion?.[sv.region];
-    await this.save(s);
     return p || null;
   }
 
@@ -469,22 +474,26 @@ export class Deck {
         throw e;
       }
       if (up.bytes !== bytes) throw new DeckError(400, `${name} arrived incomplete (${up.bytes} of ${bytes} bytes). Upload it again.`);
-      // Others may have changed the state meanwhile (a new quote, a rejection): write onto the current one.
-      const s = await this.load();
-      const run = s.runs[runId];
-      if (!run || run.state !== "requested") {
-        await aws.deleteObject(this.ctx, creds, s0.config.region, s0.config.bucket, key).catch(() => {});
-        throw new DeckError(409, "The run is no longer waiting; the file was removed again.");
-      }
-      run.inputsPrefix = prefix;
-      run.inputs = [...(run.inputs || []).filter((f) => f.name !== name), { name, bytes: up.bytes, sha256: up.sha256, key, uploadedAt: this.ctx.now().toISOString() }];
-      run.terms = approvalTerms(run);
-      event(run, this.ctx.now().toISOString(), "input", `File ${name} (${fmtBytes(up.bytes)}) placed in your bucket for this run.`);
-      await this.save(s);
-      return run;
+      return await this.addInput(runId, { name, bytes: up.bytes, sha256: up.sha256, key, uploadedAt: this.ctx.now().toISOString() }, prefix, creds);
     } finally {
       this.uploading = null;
     }
+  }
+
+  /** Others may have changed the state during the upload (a new quote, a rejection): write onto the current one. */
+  async addInput(runId, file, prefix, creds) {
+    const s = await this.load();
+    const run = s.runs[runId];
+    if (!run || run.state !== "requested") {
+      await aws.deleteObject(this.ctx, creds, s.config.region, s.config.bucket, file.key).catch(() => {});
+      throw new DeckError(409, "The run is no longer waiting; the file was removed again.");
+    }
+    run.inputsPrefix = prefix;
+    run.inputs = [...(run.inputs || []).filter((f) => f.name !== file.name), file];
+    run.terms = approvalTerms(run);
+    event(run, this.ctx.now().toISOString(), "input", `File ${file.name} (${fmtBytes(file.bytes)}) placed in your bucket for this run.`);
+    await this.save(s);
+    return run;
   }
 
   async removeInput(runId, name) {
@@ -625,7 +634,10 @@ export class Deck {
   async watch() {
     const s = await this.load();
     if (!s.config) return null;
-    return Object.values(s.runs).some((r) => r.state === "requested" || ACTIVE.has(r.state)) ? "soon" : "idle";
+    // A start whose answer got lost may have left a server behind: look again soon after a failed start, too.
+    const t = this.ctx.now().getTime();
+    const failedStart = (r) => r.state === "launch_failed" && t - Date.parse(r.approvedAt) < FAILED_START_WATCH_MS;
+    return Object.values(s.runs).some((r) => r.state === "requested" || ACTIVE.has(r.state) || failedStart(r)) ? "soon" : "idle";
   }
 
   async reconcile() {
@@ -637,13 +649,20 @@ export class Deck {
     const c = await this.credsFor(s.config, "control");
     // Every allowed region is looked at, also for stray servers, plus any region a run still lives in.
     const regions = [...new Set([...s.config.regions, ...Object.values(s.runs).filter((r) => ACTIVE.has(r.state) && r.region).map((r) => r.region)])];
-    const instances = (await Promise.all(regions.map((r) => aws.describeBurstdeckInstances(this.ctx, c, r)))).flat();
+    // One region that does not answer must not stop the watch over the others. Its runs stay as they are.
+    const answers = await Promise.allSettled(regions.map((r) => aws.describeBurstdeckInstances(this.ctx, c, r)));
+    const instances = answers.flatMap((a) => a.value || []);
+    const unread = new Set(regions.filter((_, i) => answers[i].status === "rejected"));
+    if (unread.size === regions.length) throw answers[0].reason;
     const actions = [];
+    const problems = answers.flatMap((a, i) => (a.reason ? [{ region: regions[i], why: explain(a.reason, { region: regions[i] }) }] : []));
     const kill = async (inst, why, run) => {
-      if (["shutting-down", "terminated"].includes(inst.state)) return;
-      await aws.terminate(this.ctx, c, inst.region, inst.instanceId);
+      if (["shutting-down", "terminated"].includes(inst.state)) return true;
+      try { await aws.terminate(this.ctx, c, inst.region, inst.instanceId); }
+      catch (e) { problems.push({ region: inst.region, instanceId: inst.instanceId, why: explain(e, { region: inst.region }) }); return false; } // tried again next round
       actions.push({ instanceId: inst.instanceId, why });
       if (run) event(run, iso, "terminated_by_panel", why);
+      return true;
     };
 
     for (const run of Object.values(s.runs)) {
@@ -651,7 +670,7 @@ export class Deck {
         run.state = "expired"; event(run, iso, "expired", "Not approved within 24 h. Nothing was started.");
         continue;
       }
-      if (!ACTIVE.has(run.state)) continue;
+      if (!ACTIVE.has(run.state) || unread.has(run.region)) continue;
       const inst = instances.find((i) => i.runId === run.id);
       if (run.state === "launching") {
         // Only possible if the panel was interrupted in the middle of a launch.
@@ -664,6 +683,7 @@ export class Deck {
       try { st = JSON.parse(await aws.s3Get(this.ctx, c, s.config.region, s.config.bucket, `runs/${run.id}/status.json`) || "null"); } catch { st = null; }
       if (st) { run.phase = st.phase; run.progress = st.progress || ""; run.exitCode = st.exitCode; run.detail = st.detail || ""; run.reportedAt = new Date(st.updatedAt * 1000).toISOString(); }
 
+      if (!inst && !st && t - Date.parse(run.launchedAt) < VISIBLE_AFTER_MS) continue;
       if (!inst || inst.state === "terminated") {
         const final = st && (FINAL_PHASES.has(st.phase) || st.phase === "interrupted") ? st.phase
           : inst?.stateReason?.includes("Spot") ? "interrupted"
@@ -673,8 +693,8 @@ export class Deck {
         event(run, iso, final, final === "lost" ? "The server is gone without a final report. Check the log in S3." : `Server deleted. ${run.detail || ""}`.trim());
         continue;
       }
-      if (t > Date.parse(run.deadlineAt) + GRACE_MS) { await kill(inst, `Past its ${run.hours} h limit: terminated by the panel.`, run); run.state = "stopping"; run.forced = "timeout"; continue; }
-      if (!st && t - Date.parse(run.launchedAt) > REPORT_WITHIN_MS) { await kill(inst, "No report from the server within 20 minutes: terminated by the panel.", run); run.state = "stopping"; run.forced = "failed"; continue; }
+      if (t > Date.parse(run.deadlineAt) + GRACE_MS) { if (await kill(inst, `Past its ${run.hours} h limit: terminated by the panel.`, run)) { run.state = "stopping"; run.forced = "timeout"; } continue; }
+      if (!st && t - Date.parse(run.launchedAt) > REPORT_WITHIN_MS) { if (await kill(inst, "No report from the server within 20 minutes: terminated by the panel.", run)) { run.state = "stopping"; run.forced = "failed"; } continue; }
       if (run.state === "stopping") continue;
       if (inst.state === "shutting-down" || (st && FINAL_PHASES.has(st.phase))) { if (run.state !== "ending") event(run, iso, "ending", "Saving and shutting down."); run.state = "ending"; continue; }
       if (inst.state === "running" && st && run.state !== "running") { run.state = "running"; event(run, iso, "running", "The server reports in."); }
@@ -689,7 +709,7 @@ export class Deck {
       if (age > ORPHAN_AFTER_MS || (run && !ACTIVE.has(run.state))) await kill(inst, "Burstdeck server without an active run: terminated by the panel.", run || null);
     }
     await this.save(s);
-    return { actions, at: iso };
+    return { actions, ...(problems.length && { problems }), at: iso };
   }
 
   // ---- recipes from a repository, results to the person --------------------------------------------------------
