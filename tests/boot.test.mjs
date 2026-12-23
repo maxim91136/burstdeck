@@ -15,6 +15,7 @@ import { RECIPE_EXAMPLE } from "../src/shared/recipe.js";
 const STUBS = {
   shutdown: 'echo "shutdown $*" >> "$CALLS"',
   "apt-get": 'echo "apt-get $*" >> "$CALLS"',
+  systemctl: 'echo "systemctl $*" >> "$CALLS"',
   snap: 'echo "snap $*" >> "$CALLS"',
   iptables: 'echo "iptables $*" >> "$CALLS"',
   useradd: 'echo "useradd $*" >> "$CALLS"',
@@ -37,10 +38,10 @@ case "$last" in
 esac`,
 };
 
-function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privateCode = null, inputs = null, manifestSha = null, linkInputs = false }) {
+function sandbox({ files, recipe: patch = {}, env = {}, timeout = 60_000, privateCode = null, inputs = null, manifestSha = null, linkInputs = false, stubs = {} }) {
   const dir = mkdtempSync(join(tmpdir(), "bd-boot-"));
   const bin = join(dir, "bin"); mkdirSync(bin);
-  for (const [name, body] of Object.entries(STUBS)) {
+  for (const [name, body] of Object.entries({ ...STUBS, ...stubs })) {
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`); chmodSync(join(bin, name), 0o755);
   }
   // A real Git repository, reachable under an https URL through url.insteadOf.
@@ -280,4 +281,37 @@ test("live view: the job's own last lines go to the bucket as a small file, with
   assert.ok(!s.live.includes("Burstdeck run run0001abc"), "the boot lines before the job are not part of it");
   assert.ok(!s.live.includes("line 1\n"), "only the last lines");
   assert.ok(s.calls.filter((c) => c.includes("live.txt")).length >= 2, "refreshed while the job runs");
+});
+
+test("results are saved while the job still writes: a growing or vanished file costs only itself, odd names are fine", () => {
+  // tar as it behaves on a busy server: one listed file is gone when it packs, another one grew (exit code 1).
+  const tar = 'case "$1" in -czf) rm -f repo/./results/gone.txt; /usr/bin/env -i /bin/tar "$@"; rc=$?; [ "$rc" -gt 1 ] && exit "$rc"; exit 1 ;; *) exec /bin/tar "$@" ;; esac';
+  const s = sandbox({
+    files: { "job.sh": "mkdir -p results\necho a > results/a.txt\necho b > results/gone.txt\necho c > './--weird name.txt'\necho d > $'results/two\\nlines.txt'\n" },
+    recipe: { run: "bash job.sh", outputs: ["**"] },
+    stubs: { tar },
+  });
+  assert.equal(s.status.phase, "done", s.log);
+  const names = execFileSync("tar", ["-tzf", s.results, "--quoting-style=literal"]).toString();
+  for (const n of ["results/a.txt", "--weird name.txt", "results/two\nlines.txt"]) assert.ok(names.includes(n), `${n} is missing in ${names}`);
+  assert.ok(!names.includes("gone.txt"));
+});
+
+test("a Spot notice stays the reason, even when AWS then shuts the server down", () => {
+  const s = sandbox({
+    files: { "job.sh": "mkdir -p results; echo half > results/p.txt; sleep 30\n" }, recipe: { run: "bash job.sh" },
+    env: { SPOT_FLAG: new URL(import.meta.url).pathname },
+    stubs: { aws: `${STUBS.aws}\n[ "$3" = status.json ] && grep -q '"interrupted"' status.json && [ ! -e termed ] && touch termed && kill -TERM "$PPID"\nexit 0` },
+  });
+  assert.equal(s.status.phase, "interrupted", s.log);
+  assert.match(s.status.detail, /reclaimed/);
+  assert.deepEqual(tarList(s.results), ["results/p.txt"]);
+  assert.equal(s.calls.at(-1), "shutdown -h now Burstdeck: interrupted");
+});
+
+test("Ubuntu's own updates cannot make an install fail: timers off, apt waits for its lock", () => {
+  const s = sandbox({ files: { "x.txt": "x" }, recipe: { setup: 'cp "$APT_CONFIG" seen.conf', run: "mkdir results; cp seen.conf results/" } });
+  assert.equal(s.status.phase, "done", s.log);
+  assert.ok(s.calls.indexOf("systemctl stop apt-daily.timer apt-daily-upgrade.timer") < s.calls.findIndex((c) => c.startsWith("apt-get")));
+  assert.match(execFileSync("tar", ["-xzOf", s.results, "results/seen.conf"]).toString(), /DPkg::Lock::Timeout "300";/);
 });

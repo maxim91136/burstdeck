@@ -141,7 +141,9 @@ const RULES = [
   R("the repository already has something called inputs; rename it, uploaded files go there", "Im Repository gibt es schon etwas namens inputs. Benenne es um; dorthin kommen die hochgeladenen Dateien."),
   R("workdir does not exist at this commit", "Den Arbeitsordner gibt es in dieser Version nicht."),
   R("job exited with code (.+)", (m) => `Der Job hat mit Code ${m[1]} aufgehört. Details im Protokoll.`),
+  R("The files of this run are no longer in your bucket\\. AWS deletes them after the number of days set in your stack \\(30 unless you changed it\\)\\.", "Die Dateien dieses Laufs liegen nicht mehr in deinem Speicher. AWS löscht sie nach der Zahl von Tagen, die in deinem Stack steht (30, wenn du nichts geändert hast)."),
   R("stopped from outside", "Von außen gestoppt."),
+  R("AWS reclaimed the Spot server", "AWS hat den Spot-Server zurückgeholt."),
   R("hard limit of (.+?) minutes reached", (m) => `Die feste Grenze von ${m[1]} Minuten ist erreicht.`),
   R("The server is gone without a final report\\. Check the log in S3\\.", "Der Server ist ohne Abschlussmeldung weg. Schau ins Protokoll im Bucket."),
 

@@ -14,7 +14,7 @@ export const GUIDE = {
     {
       h: "Was in deinem AWS-Konto angelegt wird",
       p: [
-        "Die Einrichtung ist eine CloudFormation-Vorlage. Das ist ein Bauplan, den AWS selbst ausführt. Du siehst vor dem Anlegen jede Zeile und kannst alles mit einem Klick wieder löschen. Das Monatsbudget kommt aus einer zweiten, kleinen Vorlage, weil AWS Budgets per Vorlage nicht in jeder Region anbietet. Wo das nicht geht, legst du es in der Budgets-Konsole an. Die Einrichtungsprüfung im Pult zeigt dir, ob es mit Not-Aus aktiv ist.",
+        "Die Einrichtung ist eine CloudFormation-Vorlage. Das ist ein Bauplan, den AWS selbst ausführt. Du siehst vor dem Anlegen jede Zeile und kannst alles mit einem Klick wieder löschen. Das Monatsbudget ist Teil davon. Nur in Stockholm und Osaka kennt CloudFormation keine Budgets: Dort legst du es mit einer zweiten, kleinen Vorlage in N. Virginia an, es gilt trotzdem für das ganze Konto. Die Einrichtungsprüfung im Pult zeigt dir, ob es mit Not-Aus aktiv ist.",
         "Angelegt werden: zwei eng begrenzte Rollen (eine zum Starten, eine zum Beobachten und Löschen), eine Rolle für die Server selbst, ein privater, verschlüsselter Speicher für Ergebnisse, ein Monatsbudget mit Not-Aus und die Verbindung zu deinem Pult. In jeder erlaubten Region legt das Pult beim ersten Mal eine geschlossene Firewall-Gruppe an.",
         "Wenn du den Stack löschst, verschwindet alles, was er angelegt hat, bis auf den Ergebnisspeicher. Den behält AWS absichtlich, damit keine Ergebnisse aus Versehen verloren gehen. Ihn löschst du bei Bedarf selbst, ebenso die Firewall-Gruppen „…-closed“, die das Pult angelegt hat. Sie kosten nichts und lassen nichts herein.",
       ],
@@ -25,7 +25,7 @@ export const GUIDE = {
         "Es sind keine AWS-Zugangsschlüssel gespeichert, die man stehlen könnte. Das Pult hat nur seinen eigenen Signierschlüssel. Damit unterschreibt es für jeden Schritt ein Token, das 5 Minuten gilt. AWS prüft die Unterschrift und gibt dafür Rechte für höchstens 15 Minuten.",
         "Die Start-Rolle darf nur das, was du gerade freigegeben hast: genau diesen Lauf, genau diesen Servertyp, genau diese Region. Sie darf nur Servertypen aus dem Katalog starten, nur mit dem offiziellen Ubuntu, nur mit begrenzter Festplatte und nur hinter der geschlossenen Firewall. Sie kann keinen Server löschen, nichts lesen und keine Rechte ändern.",
         "Die Beobachter-Rolle darf Preise, Kontingente, Kosten, das Budget und die Ergebnisse lesen, Server in den erlaubten Regionen auflisten, je Region eine geschlossene Firewall-Gruppe anlegen, für die Einrichtungsprüfung die eigenen Rollen ansehen und nur Burstdeck-Server beenden. Sie kann keinen Server starten und keine Firewall öffnen.",
-        "Die Server selbst dürfen nur ihre Ergebnisse in deinen Speicher schreiben. Von außen kommt niemand auf sie: Es gibt keinen SSH-Zugang und keinen offenen Port.",
+        "Die Server selbst dürfen in deinem Speicher nur Ergebnisse ablegen und Code und Eingabedateien lesen, deren genauen Namen sie kennen. Dein Skript selbst bekommt gar keine AWS-Rechte. Von außen kommt niemand auf sie: Es gibt keinen SSH-Zugang und keinen offenen Port.",
       ],
     },
     {
@@ -57,7 +57,7 @@ export const GUIDE = {
     {
       h: "Warnungen per E-Mail",
       p: [
-        "Bei 50, 80 und 100 % deines Budgets schickt dir AWS Budgets eine E-Mail. Die kommt direkt von AWS, nicht von Burstdeck. Deine Adresse trägst du selbst bei AWS ein, sie liegt nirgends bei mir.",
+        "Bei 50, 80 und 100 % deines Budgets schickt dir AWS Budgets eine E-Mail. Die kommt direkt von AWS, nicht von Burstdeck. Deine Adresse trägst du selbst bei AWS ein, sie steht nur in deinem AWS-Konto und in der Verbindungszeile deines eigenen Pults.",
         "Wichtig: AWS schickt zuerst eine Bestätigungsmail von einer @aws.com-Adresse. Erst wenn du den Link darin anklickst, kommen die Warnungen an. Der Not-Aus selbst funktioniert auch ohne Mail.",
       ],
     },
@@ -66,7 +66,7 @@ export const GUIDE = {
       p: [
         "Das Erste, was ein Server tut, ist, sich seine eigene Abschaltung zu stellen: nach der Zeitgrenze des Jobs, höchstens 72 Stunden. Beim Abschalten wird er gelöscht, samt Festplatte.",
         "Zusätzlich schaut das Pult alle 5 Minuten nach: Überzieht ein Server seine Zeit um mehr als 15 Minuten oder meldet er sich 20 Minuten lang nicht, beendet das Pult ihn. Burstdeck-Server, die zu keinem Lauf gehören, werden nach einer Stunde beendet.",
-        "Die Ergebnisse sichert der Server alle 5 Minuten, kurz vor der Zeitgrenze und beim Abschalten.",
+        "Die Ergebnisse sichert der Server alle 5 Minuten, kurz vor der Zeitgrenze und beim Abschalten. In deinem Speicher bleiben sie 30 Tage, wenn du bei der Einrichtung keine andere Zahl gewählt hast. Danach löscht AWS sie.",
       ],
     },
     {
@@ -80,7 +80,7 @@ export const GUIDE = {
     {
       h: "Was Burstdeck nicht kann",
       p: [
-        "Nur AWS, vorerst. Nur öffentlicher Code aus einem Git-Repository in einer festen Version. Keine Dauerserver, kein Zugang von außen, keine GPUs im Katalog.",
+        "Nur AWS, vorerst. Nur Code aus einem Git-Repository in einer festen Version: öffentlich von jedem Git-Anbieter, privat von GitHub. Keine Dauerserver, kein Zugang von außen, keine GPUs im Katalog.",
         "Neue AWS-Konten haben oft ein kleines Kontingent an Prozessorkernen. Große Server brauchen dann erst eine Erhöhung bei AWS, und die kann Stunden dauern. Das Pult sagt dir das vor dem Start und verlinkt die richtige Seite.",
       ],
     },
@@ -96,7 +96,7 @@ export const GUIDE = {
     {
       h: "What is created in your AWS account",
       p: [
-        "Setup is a CloudFormation template: a blueprint that AWS itself carries out. You can read every line before it is created, and delete all of it with one click. The monthly budget comes from a second, small template, because AWS does not offer budgets in templates in every region. Where it does not, you create it in the Budgets console. The setup check in the panel shows whether it is active with its emergency stop.",
+        "Setup is a CloudFormation template: a blueprint that AWS itself carries out. You can read every line before it is created, and delete all of it with one click. The monthly budget is part of it. Only Stockholm and Osaka have no budgets in CloudFormation: there you create it with a second, small template in N. Virginia, and it still covers the whole account. The setup check in the panel shows whether it is active with its emergency stop.",
         "It creates two narrow roles (one to start, one to watch and delete), a role for the servers themselves, a private encrypted bucket for results, a monthly budget with an emergency stop, and the link to your panel. In each allowed region the panel creates a closed firewall group the first time it is needed.",
         "Deleting the stack removes everything it created except the results bucket. AWS keeps it on purpose, so no results are lost by accident. Delete it yourself when you no longer need it, along with the “…-closed” firewall groups the panel created. They cost nothing and let nothing in.",
       ],
@@ -107,7 +107,7 @@ export const GUIDE = {
         "No AWS access keys are stored that could be stolen. The panel has only its own signing key. With it, for each step the panel signs a token that is valid for 5 minutes. AWS checks the signature and grants rights for at most 15 minutes.",
         "The start role can only do what you just approved: this run, this server type, this region. It can only start catalog types, only official Ubuntu, only with a limited disk and only behind the closed firewall. It cannot delete a server, read anything or change any rights.",
         "The watch role can read prices, quotas, costs, the budget and the results, list servers in the allowed regions, create one closed firewall group per region, look at its own roles for the setup check, and end Burstdeck servers only. It cannot start a server or open a firewall.",
-        "The servers can only write their results to your bucket. Nobody gets in from outside: there is no SSH and no open port.",
+        "The servers can only store results in your bucket and read code and input files whose exact name they know. Your script itself gets no AWS rights at all. Nobody gets in from outside: there is no SSH and no open port.",
       ],
     },
     {
@@ -139,7 +139,7 @@ export const GUIDE = {
     {
       h: "Email alerts",
       p: [
-        "At 50, 80 and 100 % of your budget, AWS Budgets sends you an email. It comes from AWS, not from Burstdeck. You enter your address at AWS yourself; it is not stored anywhere on my side.",
+        "At 50, 80 and 100 % of your budget, AWS Budgets sends you an email. It comes from AWS, not from Burstdeck. You enter your address at AWS yourself; it is kept only in your AWS account and in the connection line of your own panel.",
         "Important: AWS first sends a confirmation email from an @aws.com address. Alerts only arrive after you click the link in it. The emergency stop works without any email.",
       ],
     },
@@ -162,7 +162,7 @@ export const GUIDE = {
     {
       h: "What Burstdeck cannot do",
       p: [
-        "Only AWS, for now. Only public code from a Git repository at a fixed version. No servers that run all the time, no access from outside, no GPUs in the catalog.",
+        "Only AWS, for now. Only code from a Git repository at a fixed version: public from any Git host, private from GitHub. No servers that run all the time, no access from outside, no GPUs in the catalog.",
         "New AWS accounts often have a small quota of processor cores. Big servers then need an increase from AWS first, which can take hours. The panel tells you before the start and links the right page.",
       ],
     },

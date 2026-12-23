@@ -19,6 +19,7 @@ export class DeckObject extends DurableObject {
   async alarm() {
     const r = await invoke(this.deck, "reconcile", []);
     if (!r.ok) console.error("reconcile", r.message, r.extra);
+    else if (r.value?.problems) console.error("reconcile", JSON.stringify(r.value.problems));
     await this.arm(true);
   }
   async arm(fromAlarm) {

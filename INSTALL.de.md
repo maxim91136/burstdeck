@@ -2,11 +2,11 @@
 
 [English version](INSTALL.md)
 
-Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch ich nicht.
+Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch Dreier Labs nicht.
 
-**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger. Aus meiner Sicht lohnt sich die Stunde.
+**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger.
 
-**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, sag mir bitte Bescheid: kontakt@burstdeck.dev oder ein Issue auf GitHub.
+**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, melde es bitte: kontakt@burstdeck.dev oder ein Issue auf GitHub.
 
 ## Was du brauchst
 
@@ -24,16 +24,11 @@ Der Knopf kopiert Burstdeck in ein Repository in deinem GitHub-Konto, und Cloudf
 
 Wenn das fertig ist, öffne **Workers & Pages → burstdeck**. Dort steht die Adresse deines Pults, etwa `https://burstdeck.DEIN-NAME.workers.dev`. Schreib sie dir auf: Das ist deine **Pult-Adresse**. Rufst du sie jetzt auf, zeigt sie „Panel is locked“. Das ist richtig so: Bis Schritt 2 bleibt das Pult verschlossen.
 
-## 2. Das Pult mit Cloudflare Access verschließen
+## 2. Öffne **Workers & Pages → burstdeck → Settings → Domains & Routes**. Wähle in der Zeile mit `workers.dev` **Enable Cloudflare Access**. Das Fenster zeigt zwei Werte, die du in Schritt 3 brauchst: `POLICY_AUD` (der **AUD Tag**) und `TEAM_DOMAIN`. Wähle dann **Manage Cloudflare Access** und achte darauf, dass die Policy nur deine eigene E-Mail-Adresse hineinlässt (**Allow**).
+   - Gibt es den Knopf nicht? Dann von Hand: **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private → Add public hostname**, mit deiner Pult-Adresse ohne `https://` und einer **Allow**-Policy für deine E-Mail-Adresse. Der **Application Audience (AUD) Tag** steht in der Anwendung unter **Additional settings**.
+3. Leg von Hand, wie eben beschrieben, eine **zweite** Anwendung für dieselbe Adresse an, mit dem **Pfad** `/.well-known/*` und einer Policy mit der Aktion **Bypass** für **Everyone**. Dort liest AWS die öffentlichen Schlüssel deines Pults, ohne Login. Sonst ist nichts öffentlich.
 
-Cloudflare Access setzt einen Login vor das Pult. Das Pult prüft den Login zusätzlich selbst und bleibt ohne ihn zu.
-
-1. Öffne in Cloudflare **Zero Trust**. Beim ersten Mal wählst du einen **Teamnamen** und den **Free**-Tarif (bis zu 50 Nutzer). Cloudflare verlangt dabei auch für den Gratis-Tarif ein Zahlungsmittel; berechnet wird nichts. Schreib dir den Teamnamen auf.
-2. Geh zu **Access → Applications → Add an application → Self-hosted**.
-   - Domain: deine Pult-Adresse ohne `https://`.
-   - Policy: **Allow**, bei **Emails** deine eigene E-Mail-Adresse.
-   - Speichern. Dann die Anwendung noch einmal öffnen und ihren **Application Audience (AUD) Tag** kopieren.
-3. Leg eine **zweite** Self-hosted-Anwendung für dieselbe Domain an, mit dem **Pfad** `/.well-known/*` und einer Policy mit der Aktion **Bypass** für **Everyone**. Dort liest AWS die öffentlichen Schlüssel deines Pults, ohne Login. Sonst ist nichts öffentlich.
+Cloudflare benennt seine Menüs ab und zu um. Worauf es ankommt: eine Anwendung für die ganze Adresse, die nur dich hineinlässt, und eine für den Pfad `/.well-known/*`, die alle hineinlässt.
 
 ## 3. Dem Pult sagen, wer es ist
 
@@ -42,10 +37,10 @@ Unter **Workers & Pages → burstdeck → Settings → Variables and Secrets** l
 | Name | Wert |
 |---|---|
 | `PANEL_URL` | deine Pult-Adresse, zum Beispiel `https://burstdeck.DEIN-NAME.workers.dev`, ohne Schrägstrich am Ende |
-| `ACCESS_TEAM` | dein Zero-Trust-Teamname |
+| `ACCESS_TEAM` | dein Zero-Trust-Teamname oder die ganze `TEAM_DOMAIN` aus Schritt 2 |
 | `ACCESS_AUD` | der AUD Tag aus Schritt 2 |
 
-Speichern und neu veröffentlichen. Dann prüfen: `https://burstdeck.DEIN-NAME.workers.dev/api/health` muss `"ok":true` zeigen. Öffne deine Pult-Adresse: Cloudflare fragt nach dem Login, danach zeigt das Pult seine Einrichtung.
+Speichern und neu veröffentlichen. Dann prüfen: `https://burstdeck.DEIN-NAME.workers.dev/api/health` muss `"ok":true` zeigen. Sonst nennt sie die Einstellung, die fehlt (`missing`) oder falsch geformt ist (`wrong`). Öffne deine Pult-Adresse: Cloudflare fragt nach dem Login, danach zeigt das Pult seine Einrichtung.
 
 Freiwillig: Wenn das Pult unter einer eigenen Domain laufen soll, häng sie an den Worker und an dieselbe Access-Anwendung und trag sie in eine vierte Variable ein, `PANEL_ORIGINS` (zum Beispiel `https://pult.example.com`). `PANEL_URL` bleibt die `workers.dev`-Adresse: Das ist der Name, dem AWS vertraut.
 
@@ -66,7 +61,7 @@ Du kannst jede Zeile der Vorlagen lesen, bevor etwas angelegt wird, und alles mi
 
 ## 5. Dein erster Job
 
-Öffne **Deine Jobs → Neuer Job** und tipp unter *Zum Ausprobieren* auf eines der fertigen Beispiele (zum Beispiel *π schätzen*), dann speichern. Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter.
+Öffne **Deine Jobs → Neuer Job** und tipp unter *Zum Ausprobieren* auf eines der fertigen Beispiele (zum Beispiel *π schätzen*), dann speichern. Preis holen, Höchstpreis ansehen, Klappe öffnen, roten Knopf halten. Ist der Lauf fertig, lädst du die Ergebnisse herunter. AWS löscht sie nach 30 Tagen aus deinem Speicher, wenn du beim Anlegen des Stacks keine andere Zahl gewählt hast (*Delete results after this many days*).
 
 Für eigenen Code startest du mit [burstdeck-examples](https://github.com/maxim91136/burstdeck-examples): **Use this template**, `run.py` ändern und den Link unter **Neuer Job** einfügen. Das Repository darf öffentlich oder privat sein.
 
@@ -109,4 +104,4 @@ Grenzen: nur GitHub, höchstens 100 MB, keine Submodule, kein Git LFS, kein `.gi
 
 ## Burstdeck wieder entfernen
 
-Lösch beide Stacks in CloudFormation. Der Bucket mit den Ergebnissen bleibt absichtlich bestehen, damit kein Ergebnis aus Versehen verloren geht: Leer und lösch ihn selbst in S3, wenn du ihn nicht mehr brauchst. Dann löschst du in Cloudflare den Worker und die beiden Access-Anwendungen, und auf GitHub deine Kopie.
+Lösch beide Stacks in CloudFormation. Der Bucket mit den Ergebnissen bleibt absichtlich bestehen, damit kein Ergebnis aus Versehen verloren geht (jede Datei verschwindet trotzdem nach ihren 30 Tagen oder der Zahl, die du gewählt hast): Leer und lösch ihn selbst in S3, wenn du ihn nicht mehr brauchst. Dann löschst du in Cloudflare den Worker und die beiden Access-Anwendungen, und auf GitHub deine Kopie.

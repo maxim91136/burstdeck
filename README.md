@@ -25,14 +25,14 @@ Burstdeck is not a service you sign up for; you run your own copy, so you need t
 2. **Get the price.** The panel reads current AWS prices in your allowed regions and shows the most the run can cost, Spot and normal side by side.
 3. **Approve.** Lift the cover, hold the red button. Only then does a server start, in your own AWS account.
 4. **It runs and cleans up.** The panel shows the last lines your job prints, updated every 10 seconds, so you see what it is doing, not only that the server is up. The server saves results to your bucket every few minutes and deletes itself when the job ends or the time limit is reached. A hard limit on the server itself ends it even if the panel is offline.
-5. **Download the results** from the panel.
+5. **Download the results** from the panel. They stay in your bucket for 30 days, or as many as you set in the stack; then AWS deletes them.
 
 Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default because it is usually much cheaper; AWS can reclaim a Spot server with two minutes' notice, and Burstdeck then saves the results right away.
 
 ## Safety
 
 - **No stored AWS keys.** The panel is its own OpenID Connect issuer; AWS trusts it through a short-lived token it signs itself.
-- **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only write their own results.
+- **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only store results in your bucket and read code and input files whose exact name they know; your script itself gets no AWS rights at all.
 - **Monthly budget with an emergency stop.** At 100 %, AWS itself blocks new starts.
 - **Your panel is yours.** It sits behind Cloudflare Access; only your login gets in.
 
@@ -51,9 +51,10 @@ Data your script needs but that does not belong in Git: upload it in the ticket 
 - AWS only, no GPUs, no servers that run all the time.
 - Your AWS account needs the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. Credits for new customers stay after upgrading.
 - New AWS accounts start with small vCPU quotas; the panel tells you before a start and links where to ask for more.
+- Results are deleted after 30 days unless you set another number in the stack (*Delete results after this many days*, up to 3650).
 - Input files up to 100 MB each; larger data is downloaded by your script. No secrets for your scripts yet.
 
-A project by Dreier Labs. Contact: kontakt@burstdeck.dev
+A project by Dreier Labs. Contact: kontakt@burstdeck.dev · Security: [SECURITY.md](SECURITY.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 
 ## Funding
 

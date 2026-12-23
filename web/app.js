@@ -191,7 +191,7 @@ function render() {
   paint([
     strip(s),
     // On the showcase one path for people with nothing yet; the panel's own "New here?" is for people who have their panel.
-    showcase ? tourCard() + installCard() : start(true),
+    showcase ? tourCard() : start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
     module("board", {
       title: T.pricePerCore, body: board(s), cls: "m-board",
@@ -214,6 +214,8 @@ function render() {
     s.budget ? module("budget", { title: T.budgetTitle, lamp: s.budget.exists === false ? "red" : s.budget.panelManages ? "amber" : "", count: budgetCount(s.budget), body: budgetCard(s.budget), cls: "m-budget", defaultOpen: s.budget.exists === false }) : "",
     module("past", { title: T.pastRuns, count: past.length ? String(past.length) : T.none, body: history(past), cls: "m-past", defaultOpen: wide.matches && past.length > 0 }),
     "</div>",
+    // After the demo, not before it: a visitor first sees the price and the red button, then how to get their own.
+    showcase ? installCard() : "",
     wide.matches && open.get("form") ? `<section class="form-wide" aria-label="${esc(T.newRecipe)}">${recipeForm()}</section>` : "",
     how(false),
   ].join(""));
@@ -356,7 +358,8 @@ function inputsBox(r) {
       <span class="in-progress" id="${i === 0 && u.active ? `inprog-${r.id}` : ""}">${i === 0 && u.active ? `${u.pct ?? 0} %` : T.inputsQueued}</span></li>`).join("");
   return `<div class="ticket-inputs" data-id="${r.id}">
     <h4>${T.inputsTitle}</h4>
-    <ul class="in-hints">${T.inputsHints.map((h) => `<li>${esc(h)}</li>`).join("")}${list.some((f) => isPacked(f.name)) ? `<li>${esc(T.inputsPacked)}</li>` : ""}${preview ? `<li>${esc(T.inputsDemo)}</li>` : ""}</ul>
+    <p class="in-lead">${esc(list.length ? T.inputsHints[2] : T.inputsHints[0])}</p>
+    <details class="ticket-more in-rules" data-key="inrules:${r.id}" ${isOpen(`inrules:${r.id}`)}><summary>${T.inputsRules}</summary><ul class="in-hints">${T.inputsHints.filter((_, i) => i !== (list.length ? 2 : 0)).map((h) => `<li>${esc(h)}</li>`).join("")}${list.some((f) => isPacked(f.name)) ? `<li>${esc(T.inputsPacked)}</li>` : ""}${preview ? `<li>${esc(T.inputsDemo)}</li>` : ""}</ul></details>
     ${rows || going ? `<ul class="in-list">${rows}${going}</ul>` : ""}
     ${need > r.diskGiB ? `<p class="in-error" role="alert">${esc(T.inputsDisk(need, r.diskGiB))}</p>` : ""}
     ${(u.errors || []).length ? `<ul class="in-error" role="alert">${u.errors.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
@@ -547,7 +550,7 @@ function running(r) {
       ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
       <p class="live-lost" id="live-lost-${r.id}" role="status" ${liveLost.has(r.id) ? "" : "hidden"}>${T.liveLost}</p>` : ""}
       <p>${T.costNote}</p>
-      ${["starting", "running"].includes(r.state) ? `<button class="key" data-act="stop" data-id="${r.id}">${T.stop}</button>` : ""}
+      ${["starting", "running"].includes(r.state) ? `<p>${sureBtn("stop", r.id, T.stop, T.stopSure)}</p>` : ""}
     </div>
   </details>`;
 }
@@ -556,7 +559,7 @@ function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
     <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button>
-      ${s.runs.some((x) => x.recipeId === r.id && (x.state === "requested" || LIVE.includes(x.state))) ? "" : `<span class="dl">${sureBtn("delete-job", r.id, T.deleteJob, T.deleteJobSure)}</span>`}</li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
+      ${s.runs.some((x) => x.recipeId === r.id && (x.state === "requested" || LIVE.includes(x.state))) ? "" : `<span class="dl"><button class="key quiet" data-act="edit-job" data-id="${esc(r.id)}" aria-label="${esc(T.editTitle(r.name))}">${T.editJob}</button>${sureBtn("delete-job", r.id, T.deleteJob, T.deleteJobSure)}</span>`}</li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
   // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
   if (!wide.matches) return list + recipeForm();
   const isOpenNow = Boolean(open.get("form"));
@@ -568,7 +571,8 @@ function recipes(s) {
 const CORE_CHOICES = [2, 8, 32, 64, 128, 192];
 const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
-let draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" }; // Spot is the default: usually far cheaper
+const newDraft = () => ({ cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" });
+let draft = newDraft(); // Spot is the default: usually far cheaper
 // GitHub token for private repositories: only in this variable, so only in this tab's memory. Never in storage,
 // never in the page's HTML. Reloading or closing the tab forgets it; the panel uses it once per approval.
 let githubToken = "";
@@ -607,17 +611,18 @@ function recipeForm() {
   const d = draft;
   const t = pickType(d.cores, d.mem);
   const key = "form";
-  const checked = d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
+  const title = d.id ? T.editTitle(state.recipes.find((r) => r.id === d.id)?.name || d.name) : T.newRecipe;
+  const checked = d.commit && d.id && !d.branch ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.savedVersion(d.commit.slice(0, 7)))}</p>` : d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
-    <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${T.newRecipe}</summary>
+    <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${esc(title)}</summary>
     <form id="recipe-form" novalidate>
-      <div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
+      ${d.id ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
         <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
-        <span class="rf-hint">${T.templatesHint}</span></div>
+        <span class="rf-hint">${T.templatesHint}</span></div>`}
       <label class="rf-field"><span class="rf-label">${T.repoLabel}</span>
         <span class="rf-row"><input id="rf-repo" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/…" value="${esc(d.repo || "")}">
         <button type="button" class="key light" data-act="inspect">${T.checkRepo}</button></span>
-        <span class="rf-hint">${T.repoHint}</span></label>
+        <span class="rf-hint">${d.id ? T.editHint : T.repoHint}</span></label>
       <div class="rf-field rf-private"><label class="rf-check"><input id="rf-private" type="checkbox" data-act="private" ${d.private ? "checked" : ""}> ${T.privateLabel}</label>
         ${d.private ? `<span class="rf-label">${T.tokenLabel}</span>${tokenBox("form")}` : ""}</div>
       ${checked}
@@ -643,10 +648,17 @@ function recipeForm() {
           <label class="rf-field"><span class="rf-label">${T.progressLabel}</span><input id="rf-progress" spellcheck="false" value="${esc(d.progressFile || "")}" placeholder="progress.txt"></label>
           <label class="rf-field"><span class="rf-label">${T.diskLabel}</span><input id="rf-disk" type="number" min="${LIMITS.minDiskGiB}" max="${LIMITS.maxDiskGiB}" value="${d.diskGiB || 16}"></label>
         </details>
-        <button type="button" class="key light rf-save" data-act="save-recipe">${T.saveRecipe}</button>
+        <button type="button" class="key light rf-save" data-act="save-recipe">${d.id ? T.editSave : T.saveRecipe}</button>${d.id ? ` <button type="button" class="key" data-act="edit-cancel">${T.editCancel}</button>` : ""}
       </div></div></fieldset>
     </form>
   </details>`;
+}
+
+function showForm() {
+  open.set("recipes", true); open.set("form", true); render();
+  const f = $(".form-wide") || $("#recipe-form");
+  f?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" });
+  if (draft.id) $("#rf-name")?.focus({ preventScroll: true });
 }
 
 /** Keeps what the person typed across re-renders. */
@@ -735,7 +747,7 @@ function history(runs) {
   const { first, rest } = L.pastAtAGlance(runs);
   const unstarted = runs.filter((r) => !r.launchedAt).length; // rejected, expired, failed to start: nothing to keep
   const clear = unstarted > 1 ? `<p class="rp-clear">${sureBtn("clear-runs", "all", T.clearUnstarted(unstarted), T.clearUnstartedSure(unstarted))}</p>` : "";
-  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}${clear}`;
+  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}${runs.some((r) => r.launchedAt) ? `<p class="note">${T.keepNote}</p>` : ""}${clear}`;
 }
 
 function how(openIt) {
@@ -769,7 +781,6 @@ function start(connected) {
 
 // Pictures for the seven showcase steps: GitHub, Cloudflare, AWS, copy the panel, login values, connect AWS, first job.
 const INSTALL_PICTURES = ["step2", "cloudflare", "step1", "step3", "step4", "step5", "step6"];
-/** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 /** One sentence per line: easier to read on a phone than one block. */
 const byLine = (text) => L.sentences(text).map((s) => `<span class="sentence">${esc(s)}</span>`).join(" ");
 
@@ -782,12 +793,13 @@ function tourCard() {
   });
 }
 
+/** On the showcase: how someone gets their own Burstdeck, short, with the links; the full guide is INSTALL.md. */
 function installCard() {
   const link = (href, label) => `<a class="key start-link" href="${href}" target="_blank" rel="noopener">${esc(label)}</a>`;
   const extra = [link(STARTER_SIGNUP, T.installGithub), link("https://dash.cloudflare.com/sign-up", T.installCloudflare), `${link(AWS_SIGNUP, T.startOpenAws)} ${link("https://aws.amazon.com/free/", T.installCredits)}`,
     link(L.DEPLOY_URL, T.installDeploy), link("https://one.dash.cloudflare.com/", T.installZeroTrust), "", link(EXAMPLES_REPO, T.startOpenTemplate)];
   return module("install", {
-    title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: true,
+    title: T.installTitle, count: T.installCount, lamp: "green", cls: "m-start m-install", defaultOpen: wide.matches,
     body: `<p class="start-intro">${byLine(T.installIntro)}</p>
       <p class="start-time">${byLine(T.installTime)}</p>
       <ol class="start-steps">${T.installSteps.map((st, i) => `<li>
@@ -987,7 +999,7 @@ main.addEventListener("click", async (e) => {
     render(); main.querySelector(`[data-act=draft][data-field=${b.dataset.field}][data-value="${v}"]`)?.focus(); return;
   }
   const id = b.dataset.id;
-  if (["delete-job", "remove-run", "clear-runs"].includes(b.dataset.act)) {
+  if (["delete-job", "remove-run", "clear-runs", "stop"].includes(b.dataset.act)) {
     const key = `${b.dataset.act}:${id}`;
     clearTimeout(sureTimer);
     if (sure !== key) { // first tap: ask
@@ -1032,8 +1044,7 @@ main.addEventListener("click", async (e) => {
         return;
       }
       case "start-form": {
-        open.set("recipes", true); open.set("form", true); render();
-        (document.querySelector(".form-wide") || document.querySelector(".m-recipes"))?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        showForm();
         b.disabled = false;
         return;
       }
@@ -1053,7 +1064,7 @@ main.addEventListener("click", async (e) => {
       case "template": {
         const x = TEMPLATES.find((t) => t.key === b.dataset.key);
         const r = await api("inspect", { repo: EXAMPLES_REPO });
-        draft = { ...draft, template: x.key, repo: r.repo, commit: r.commit, branch: r.branch, name: T.templates[x.key], run: x.run, setup: x.setup,
+        draft = { ...draft, template: x.key, repo: r.repo, codeOf: r.repo, commit: r.commit, branch: r.branch, name: T.templates[x.key], run: x.run, setup: x.setup,
           workdir: x.workdir, progressFile: "progress.txt", cores: x.cores, hours: x.hours, outputs: "all" };
         open.set("form", true); render();
         toast(T.templateReady);
@@ -1063,19 +1074,33 @@ main.addEventListener("click", async (e) => {
         readDraft();
         if (draft.private && !githubToken) { toast(T.tokenNeeded, "fault"); b.disabled = false; main.querySelector("input.token-in")?.focus(); return; }
         const r = await api("inspect", { repo: draft.repo, ...(draft.private ? { private: true, githubToken } : {}) });
-        Object.assign(draft, { repo: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
+        Object.assign(draft, { repo: r.repo, codeOf: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
         open.set("form", true); render();
         toast(r.run ? T.repoReady : T.repoReadyNoRun);
         if (!r.run) $("#rf-run")?.focus({ preventScroll: true });
         return;
       }
+      case "edit-job": {
+        const r = state.recipes.find((x) => x.id === id);
+        // Sample jobs in the demo carry no code of their own; they show the example repository.
+        draft = L.draftFromRecipe({ repo: EXAMPLES_REPO, run: r.sample ? "python3 run.py" : "", ...r }, TYPES);
+        draft.codeOf = draft.repo;
+        showForm();
+        b.disabled = false;
+        return;
+      }
+      case "edit-cancel": draft = newDraft(); open.set("form", false); render(); main.querySelector(".recipe-form-stub, .recipe-form > summary")?.focus({ preventScroll: true }); return;
       case "save-recipe": {
         readDraft();
+        // A new address with the old version would only fail on the server: the code is checked first.
+        if (draft.codeOf && draft.codeOf !== draft.repo) { toast(T.checkFirst, "fault"); b.disabled = false; $("#rf-repo")?.focus(); return; }
         if (!draft.run?.trim()) { toast(T.runMissing, "fault"); b.disabled = false; $("#rf-run")?.focus(); return; }
         await api("recipes", recipeFromDraft());
-        draft = { cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" };
+        document.activeElement?.blur?.(); // done typing: otherwise the refresh below would spare the form and the job would show up late
+        const edited = Boolean(draft.id);
+        draft = newDraft();
         open.set("form", false); open.set("recipes", true);
-        toast(T.recipeSaved);
+        toast(edited ? T.editSaved : T.recipeSaved);
         break;
       }
       case "result": {

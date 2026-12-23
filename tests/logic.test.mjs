@@ -40,8 +40,8 @@ test("minutes between two times are whole and never negative", () => {
 test("slug: readable, short, ASCII only, never empty", () => {
   assert.equal(L.slug("Größe & Übung: Straße"), "groesse-uebung-strasse");
   assert.equal(L.slug("  Café   Résumé  "), "cafe-resume");
-  assert.equal(L.slug(""), "rezept");
-  assert.equal(L.slug("!!!"), "rezept");
+  assert.equal(L.slug(""), "job");
+  assert.equal(L.slug("!!!"), "job");
   assert.ok(L.slug("x".repeat(80)).length <= 32);
 });
 
@@ -142,4 +142,14 @@ _t("utcToLocal: UTC clock times in job progress become local, other text stays",
   const out = utcToLocal("en-GB", "15.5 min, fertig gegen 13:09 UTC, x", "2026-12-20T13:05:00Z");
   _assert.ok(!out.includes("UTC"));
   _assert.equal(utcToLocal("de", "kein Zeitpunkt 99:99", "2026-12-20T13:05:00Z"), "kein Zeitpunkt 99:99");
+});
+
+test("editing a job: the form shows it as saved, and saving it again changes that job, not a copy", () => {
+  const saved = { id: "sim-4f1c2a", name: "Sim", repo: "https://github.com/you/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", setup: "true", run: "python3 main.py", workdir: "a", outputs: ["out/*.csv", "logs/**"], progressFile: "p.txt", type: "c7g.16xlarge", market: "on-demand", hours: 12, diskGiB: 64, private: true };
+  assert.deepEqual(L.recipeFromDraft(L.draftFromRecipe(saved, TYPES), TYPES), saved);
+  const plain = { ...saved, outputs: ["**"], type: "c7a.2xlarge", market: "spot" };
+  const d = L.draftFromRecipe(plain, TYPES);
+  assert.equal(d.type, "", "the automatic choice stays automatic");
+  assert.equal(d.outputs, "all");
+  assert.deepEqual(L.recipeFromDraft({ ...d, commit: "b".repeat(40), name: "New name" }, TYPES), { ...plain, commit: "b".repeat(40), name: "New name" });
 });

@@ -65,7 +65,8 @@ export class Demo {
   /** The demo's state: the sample, plus what happened on this page. */
   state() {
     const s = SAMPLE(this.now(), this.lang(), this.region, this.market);
-    s.recipes = [...s.recipes, ...this.recipes].filter((r) => !this.gone.has(r.id));
+    const mine = new Map(this.recipes.map((r) => [r.id, r])); // an edited sample job takes the place of the original
+    s.recipes = [...s.recipes.map((r) => mine.get(r.id) || r), ...this.recipes.filter((r) => !s.recipes.some((x) => x.id === r.id))].filter((r) => !this.gone.has(r.id));
     const runs = [...this.tickets, ...s.runs]
       .filter((r) => !this.removed.has(r.id))
       .map((r) => this.started.get(r.id) || r)

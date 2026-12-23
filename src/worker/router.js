@@ -1,13 +1,19 @@
 // HTTP routes of the panel. Kept apart from the Cloudflare glue (index.js) so the tests can run it in Node.
 //
 // Public:  /.well-known/openid-configuration and /.well-known/jwks.json (AWS must read them without login)
-//          /api/health (says what is missing, nothing else)
+//          /api/health (says which setting is missing or malformed, nothing else)
 // Private: everything else under /api, behind Cloudflare Access, checked here again (fail-closed).
 // Writes need the header x-burstdeck: 1 and, if the browser sends one, an Origin equal to the panel.
-import { checkAccess } from "./access.js";
+import { checkAccess, teamName } from "./access.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 export const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+
+const FORM = {
+  PANEL_URL: (v) => /^https:\/\/[a-z0-9.-]+\/*$/.test(v),
+  ACCESS_TEAM: (v) => /^[a-z0-9-]+$/.test(teamName(v)),
+  ACCESS_AUD: (v) => /^[0-9a-f]{64}$/.test(v),
+};
 
 const ROUTES = [
   ["GET", /^\/api\/state$/, "state", () => []],
@@ -52,7 +58,9 @@ export async function handle(request, env, { deck, access = checkAccess, accessO
   if (request.method === "GET" && p === "/.well-known/jwks.json") return answer(await deck.invoke("jwks"), { "cache-control": "public, max-age=300" });
   if (request.method === "GET" && p === "/api/health") {
     const missing = ["PANEL_URL", "ACCESS_TEAM", "ACCESS_AUD"].filter((k) => !env[k]);
-    return json({ ok: missing.length === 0, missing });
+    // Filled in, but not in the form it has to have (names only, never the values).
+    const wrong = Object.entries(FORM).filter(([k, ok]) => env[k] && !ok(String(env[k]).trim())).map(([k]) => k);
+    return json({ ok: !missing.length && !wrong.length, missing, ...(wrong.length && { wrong }) });
   }
   if (!p.startsWith("/api/")) return null; // static files
 

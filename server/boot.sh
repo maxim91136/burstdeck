@@ -74,10 +74,15 @@ save() {
   if [ -d "repo/$WORKDIR" ] && [ -s outputs.txt ]; then
     ( cd "repo/$WORKDIR" && python3 - "$HOME_DIR/outputs.txt" "$HOME_DIR/.run-started" "$INPUTS_KEY" > "$HOME_DIR/files.txt" <<'PY'
 import glob, os, sys
+# One name per NUL byte: a file name may hold spaces, line breaks or a leading dash. Files that disappear while
+# the list is made (the job is still running) are left out.
 seen = set()
 def add(p):
     if os.path.isfile(p) and not os.path.islink(p) and p not in seen:
-        seen.add(p); print(p)
+        seen.add(p); sys.stdout.buffer.write(os.fsencode(p) + b"\0")
+def newer(p, since):
+    try: return not os.path.islink(p) and os.path.getmtime(p) > since
+    except OSError: return False
 since = os.path.getmtime(sys.argv[2]) if os.path.exists(sys.argv[2]) else None
 for pattern in open(sys.argv[1]).read().split("\n"):
     if pattern == "**":
@@ -88,14 +93,17 @@ for pattern in open(sys.argv[1]).read().split("\n"):
             dirs[:] = [d for d in dirs if d != ".git" and not (root == "." and d == "inputs" and sys.argv[3])]
             for f in files:
                 p = os.path.normpath(os.path.join(root, f))
-                if not os.path.islink(p) and os.path.getmtime(p) > since: add(p)
+                if newer(p, since): add(p)
         continue
     for p in glob.glob(pattern, recursive=True) if pattern else []:
         add(p)
 PY
     )
     if [ -s files.txt ]; then
-      tar -czf results.tar.gz -C "repo/$WORKDIR" -T files.txt && $AWS s3 cp results.tar.gz "$DEST/results.tar.gz" --only-show-errors --region "$REGION"
+      # The job may still be writing. A file that grows (tar's code 1) or disappears must not cost the others.
+      tar -czf results.tar.gz -C "repo/$WORKDIR" --ignore-failed-read --warning=no-file-changed --null --verbatim-files-from -T files.txt
+      if [ $? -le 1 ]; then $AWS s3 cp results.tar.gz "$DEST/results.tar.gz" --only-show-errors --region "$REGION"
+      else log "could not pack the results"; fi
     fi
   fi
   tail -c 1000000 "$LOG" > log.txt; $AWS s3 cp log.txt "$DEST/log.txt" --only-show-errors --region "$REGION"
@@ -129,6 +137,10 @@ log "Burstdeck run $RUN_ID, commit $COMMIT, hard limit $MINUTES min"
 
 # --- tools --------------------------------------------------------------------------------------------
 PHASE=installing
+# Ubuntu updates itself right after the first start and holds the package lock meanwhile. Not on this server; and
+# every apt-get, also one in the setup command, waits for the lock instead of failing.
+systemctl stop apt-daily.timer apt-daily-upgrade.timer
+echo 'DPkg::Lock::Timeout "300";' > apt.conf; export APT_CONFIG="$HOME_DIR/apt.conf"
 apt-get update -q && apt-get install -y -q git curl ca-certificates python3 tar
 if ! command -v aws > /dev/null 2>&1; then snap install aws-cli --classic && AWS=/snap/bin/aws; fi
 if ! $AWS --version > /dev/null 2>&1; then log "AWS CLI missing, cannot save results. Stopping."; shutdown -h now; exit 1; fi
@@ -204,7 +216,12 @@ LIVE_FROM=$(( $(wc -c < "$LOG") + 1 ))
 cp run.sh "$RUNNER_HOME/.burstdeck-run.sh" && chown runner:runner "$RUNNER_HOME/.burstdeck-run.sh" || finish failed "" "could not hand the job to the job user"
 as_runner "cd '$HOME_DIR/repo/$WORKDIR' && exec bash '$RUNNER_HOME/.burstdeck-run.sh'" &
 JOB=$!
-trap 'log "stopped from outside"; kill -INT "$JOB" 2>/dev/null; sleep "$TICK"; finish stopped "" "stopped from outside"' TERM
+stopped() {
+  log "stopped from outside"; kill -INT "$JOB" 2>/dev/null; sleep "$TICK"
+  # After a Spot notice it is AWS that ends the server; the reason stays "interrupted".
+  if [ "$PHASE" = interrupted ]; then finish interrupted "" "$DETAIL"; else finish stopped "" "stopped from outside"; fi
+}
+trap stopped TERM
 
 ELAPSED=0
 while kill -0 "$JOB" 2>/dev/null; do
