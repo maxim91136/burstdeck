@@ -144,7 +144,7 @@ function parseSelector(sel) {
 }
 function parsePart(t) {
   const p = { attrs: [], classes: [], not: [] };
-  const re = /^([a-z][\w-]*)|:scope|:not\(([^)]*)\)|#((?:\\.|[\w-])+)|\.([\w-]+)|\[([\w-]+)(?:=["']?((?:\\.|[^"'\]])*)["']?)?\]/gi;
+  const re = /^([a-z][\w-]*)|:scope|:not\(([^)]*)\)|#((?:\\.|[\w-])+)|\.([\w-]+)|\[([\w-]+)(?:=["']?((?:\\.|[^"'\\\]])*)["']?)?\]/gi;
   const plain = (s) => s?.replace(/\\(.)/g, "$1");
   for (const m of t.matchAll(re)) {
     if (m[0] === ":scope") p.scope = true;
@@ -168,23 +168,23 @@ function matches(e, steps, root, i = steps.length - 1) {
 
 export function parseHTML(doc, source, into) {
   const stack = [into];
-  const re = /<!--[\s\S]*?-->|<\/([\w-]+)\s*>|<([\w-]+)((?:\s+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
+  const re = /<!--[\s\S]*?-->|<\/([\w-]+)\s*>|<([\w-]+)((?:[^<>"']|"[^"]*"|'[^']*')*)>|([^<]+)/g;
   for (const m of source.matchAll(re)) {
     const top = stack.at(-1);
     if (m[1]) { while (stack.length > 1 && stack.pop().localName !== m[1].toLowerCase()); continue; }
-    if (m[5]) { top.append(decode(m[5])); continue; }
+    if (m[4]) { top.append(decode(m[4])); continue; }
     if (!m[2]) continue;
     const e = doc.createElement(m[2]);
     for (const a of m[3].matchAll(/([\w:-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) e.setAttribute(a[1], decode(a[2] ?? a[3] ?? a[4] ?? ""));
     top.append(e);
-    if (!m[4] && !VOID.has(e.localName)) stack.push(e);
+    if (!m[3].endsWith("/") && !VOID.has(e.localName)) stack.push(e);
   }
 }
 
 /** The page of web/index.html at `url`, with the browser's globals around it. Timers run only through tick(). */
 export function browser({ html, url, lang = "en", wide = false, calm = true, saved = {}, fetch }) {
   const doc = new FakeDocument();
-  const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)[1].replace(/<(script|noscript)[\s\S]*?<\/\1>/g, "");
+  const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)[1];
   const store = new Map(Object.entries(saved));
   const u = new URL(url);
   const timers = { every: [], once: new Map(), frames: [] };
@@ -214,6 +214,7 @@ export function browser({ html, url, lang = "en", wide = false, calm = true, sav
   for (const [k, v] of Object.entries(win)) if (k !== "listeners" && k !== "addEventListener") Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
   Object.defineProperty(globalThis, "window", { value: win, configurable: true, writable: true });
   parseHTML(doc, body, doc.body);
+  for (const e of [...doc.querySelectorAll("noscript"), ...doc.querySelectorAll("script")]) e.remove(); // the test loads app.js itself
   return {
     doc, win, store, opened, timers, queries,
     $: (s) => doc.querySelector(s), $$: (s) => doc.querySelectorAll(s),
