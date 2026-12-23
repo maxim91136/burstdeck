@@ -82,6 +82,17 @@ test("the whole life of a run: quote, approve, launch, report, finish", async ()
   assert.deepEqual(r.events.map((e) => e.state), ["requested", "approved", "launched", "running", "ending", "done"]);
 });
 
+test("a job without the optional fields starts, too: no progress file, no install step", async () => {
+  const { deck, aws } = await setup();
+  const { id, name, repo, commit, run: command, outputs, type, market, hours, diskGiB } = RECIPE_EXAMPLE;
+  await deck.saveRecipe({ id: "plain", name, repo, commit, run: command, outputs, type, market, hours, diskGiB });
+  await deck.saveRecipe((({ updatedAt, ...r }) => r)((await deck.state()).recipes.find((r) => r.id === id)));
+  const run = await deck.request("plain");
+  const launched = await deck.approve(run.id, run.terms);
+  assert.equal(launched.state, "starting", launched.error);
+  assert.equal(aws.instances.size, 1);
+});
+
 test("approval: only once, only for exactly what was shown, only while the price is fresh", async () => {
   const { deck, aws, clock } = await setup();
   const run = await deck.request("hello");
