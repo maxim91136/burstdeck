@@ -34,7 +34,7 @@ export function utcToLocal(lang, text, ref = new Date().toISOString()) {
 export const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
 
 export const slug = (n) => (n || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
-  .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "rezept";
+  .normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "job";
 
 /** The smallest catalog server of the chosen kind with at least the chosen number of cores (never bare metal). */
 export function pickType(types, cores, mem) {
@@ -45,7 +45,8 @@ export function pickType(types, cores, mem) {
 
 /** The job the form describes, as the API stores it. */
 export function recipeFromDraft(d, types) {
-  const id = [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
+  // An edited job keeps its id, so it is changed in place and not stored a second time.
+  const id = d.id || [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
   return {
     id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
     workdir: (d.workdir || ".").trim() || ".",
@@ -53,6 +54,20 @@ export function recipeFromDraft(d, types) {
     ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
     type: d.type || pickType(types, d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
     ...(d.private ? { private: true } : {}),
+  };
+}
+
+/** The other way round: a saved job as the form shows it, for editing. */
+export function draftFromRecipe(r, types) {
+  const t = types.find((x) => x.type === r.type);
+  const mem = FAMILIES.find(([fam]) => r.type.startsWith(`${fam}.`))?.[1] || "normal";
+  const cores = t?.vcpu || 8;
+  const all = !r.outputs || (r.outputs.length === 1 && r.outputs[0] === "**");
+  return {
+    id: r.id, name: r.name, repo: r.repo || "", commit: r.commit, setup: r.setup || "", run: r.run || "", workdir: r.workdir || ".",
+    progressFile: r.progressFile || "", outputs: all ? "all" : "custom", patterns: all ? "" : r.outputs.join("\n"),
+    cores, mem, type: pickType(types, cores, mem)?.type === r.type ? "" : r.type,
+    spot: r.market !== "on-demand", hours: r.hours, diskGiB: r.diskGiB || 16, private: Boolean(r.private),
   };
 }
 

@@ -2,11 +2,11 @@
 
 [English version](INSTALL.md)
 
-Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch ich nicht.
+Burstdeck ist kein Dienst, bei dem du dich anmeldest. Du betreibst deine eigene Kopie: das Pult in deinem eigenen Cloudflare-Konto, die Server in deinem eigenen AWS-Konto. Niemand sonst sieht dein Pult oder kann dein AWS-Konto benutzen, auch Dreier Labs nicht.
 
-**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger. Aus meiner Sicht lohnt sich die Stunde.
+**Dauer, geschätzt:** etwa 1 bis 1½ Stunden, wenn du noch keine Konten hast. Dazu kann Wartezeit kommen: AWS schaltet neue Konten manchmal erst nach einigen Stunden frei. Mit bestehenden Konten geht es schneller. Das ist einmalig: Danach startest du jeden Lauf mit ein paar Fingertipps. Von Hand, mit Rollen, Budget und Aufräumen, dauert schon ein einziger sicherer Lauf deutlich länger.
 
-**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, sag mir bitte Bescheid: kontakt@burstdeck.dev oder ein Issue auf GitHub.
+**Stand: 1.0.** Die Schritte sind vollständig und auf einem echten AWS-Konto getestet, aber erst wenige Leute sind sie durchgegangen. Wenn hier etwas nicht zu dem passt, was du siehst, melde es bitte: kontakt@burstdeck.dev oder ein Issue auf GitHub.
 
 ## Was du brauchst
 
@@ -45,7 +45,7 @@ Unter **Workers & Pages → burstdeck → Settings → Variables and Secrets** l
 | `ACCESS_TEAM` | dein Zero-Trust-Teamname |
 | `ACCESS_AUD` | der AUD Tag aus Schritt 2 |
 
-Speichern und neu veröffentlichen. Dann prüfen: `https://burstdeck.DEIN-NAME.workers.dev/api/health` muss `"ok":true` zeigen. Öffne deine Pult-Adresse: Cloudflare fragt nach dem Login, danach zeigt das Pult seine Einrichtung.
+Speichern und neu veröffentlichen. Dann prüfen: `https://burstdeck.DEIN-NAME.workers.dev/api/health` muss `"ok":true` zeigen. Sonst nennt sie die Einstellung, die fehlt (`missing`) oder falsch geformt ist (`wrong`). Öffne deine Pult-Adresse: Cloudflare fragt nach dem Login, danach zeigt das Pult seine Einrichtung.
 
 Freiwillig: Wenn das Pult unter einer eigenen Domain laufen soll, häng sie an den Worker und an dieselbe Access-Anwendung und trag sie in eine vierte Variable ein, `PANEL_ORIGINS` (zum Beispiel `https://pult.example.com`). `PANEL_URL` bleibt die `workers.dev`-Adresse: Das ist der Name, dem AWS vertraut.
 

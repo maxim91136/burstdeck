@@ -2,11 +2,11 @@
 
 [Deutsche Anleitung](INSTALL.de.md)
 
-Burstdeck is not a hosted service. You run your own copy: the panel on your own Cloudflare account, the servers on your own AWS account. Nobody else can see your panel or use your AWS account, including me.
+Burstdeck is not a hosted service. You run your own copy: the panel on your own Cloudflare account, the servers on your own AWS account. Nobody else can see your panel or use your AWS account, Dreier Labs included.
 
-**Time, estimated:** about 1 to 1½ hours if you have no accounts yet. There may be waiting on top: AWS sometimes takes a few hours to activate a new account. With existing accounts it goes faster. You do this once: after that, every run takes a few taps. By hand, with roles, a budget and clean-up, even a single safe run takes much longer. In my view, the hour is worth it.
+**Time, estimated:** about 1 to 1½ hours if you have no accounts yet. There may be waiting on top: AWS sometimes takes a few hours to activate a new account. With existing accounts it goes faster. You do this once: after that, every run takes a few taps. By hand, with roles, a budget and clean-up, even a single safe run takes much longer.
 
-**Status: 1.0.** These steps are complete and tested on a real AWS account, but few people have gone through them yet. If something here does not match what you see, please tell me: kontakt@burstdeck.dev or an issue on GitHub.
+**Status: 1.0.** These steps are complete and tested on a real AWS account, but few people have gone through them yet. If something here does not match what you see, please report it: kontakt@burstdeck.dev or an issue on GitHub.
 
 ## What you need
 
@@ -45,7 +45,7 @@ In **Workers & Pages → burstdeck → Settings → Variables and Secrets**, add
 | `ACCESS_TEAM` | your Zero Trust team name |
 | `ACCESS_AUD` | the AUD tag from step 2 |
 
-Deploy. Then check: `https://burstdeck.YOUR-NAME.workers.dev/api/health` must show `"ok":true`. Open your panel address: Cloudflare asks you to log in, then the panel shows its setup screen.
+Deploy. Then check: `https://burstdeck.YOUR-NAME.workers.dev/api/health` must show `"ok":true`. If not, it names the setting that is `missing` or `wrong` (filled in, but not in the right form). Open your panel address: Cloudflare asks you to log in, then the panel shows its setup screen.
 
 Optional: if you want the panel on a domain of your own, add it to the worker and to the same Access application, and list it in a fourth variable, `PANEL_ORIGINS` (for example `https://panel.example.com`). `PANEL_URL` stays the `workers.dev` address: it is the name AWS trusts.
 
@@ -105,7 +105,7 @@ Limits: GitHub only, at most 100 MB, no submodules, no Git LFS, no `.git` folder
 - **Spot can be taken back.** Spot servers use AWS's unused capacity and are often much cheaper for it, but AWS can reclaim them with two minutes' notice. Burstdeck then saves the results right away.
 - **No GPUs, no servers that run all the time, AWS only.**
 - **Cloudflare plan:** the panel is built for the free plan. If you are on Workers Paid, you can cap the CPU time per call in the worker's settings (2000 ms is plenty) as a guard against a runaway loop.
-- **Updates:** Cloudflare rebuilds your panel whenever your copy on GitHub changes. To get a new Burstdeck version, sync your copy with this repository on GitHub.
+- **Updates:** Cloudflare rebuilds your panel whenever your copy on GitHub changes. To get a new Burstdeck version, sync your copy with this repository on GitHub. What changed is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Remove Burstdeck
 

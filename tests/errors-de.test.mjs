@@ -41,7 +41,8 @@ test("every message of the panel has a German version", () => {
 
 test("every reason the server gives for the end of a job has a German version", () => {
   const boot = readFileSync(new URL("../server/boot.sh", import.meta.url), "utf8");
-  const reasons = [...boot.matchAll(/finish [a-z]+ "[^"]*" "([^"]+)"/g)].map((m) => m[1].replace(/\$[A-Za-z_]+/g, "7"));
+  // Written out in place, or kept in DETAIL first and passed on as "$DETAIL".
+  const reasons = [...boot.matchAll(/(?:finish [a-z]+ "[^"]*" |DETAIL=)"([^"]+)"/g)].map((m) => m[1]).filter((r) => r !== "$DETAIL").map((r) => r.replace(/\$[A-Za-z_]+/g, "7"));
   assert.ok(reasons.length >= 15, `found ${reasons.length}`);
   assert.deepEqual(reasons.filter((r) => deMessage(r) === r), []);
 });

@@ -1,0 +1,5 @@
+Contact: mailto:kontakt@burstdeck.dev
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: de, en
+Canonical: https://burstdeck.dev/.well-known/security.txt
+Policy: https://github.com/maxim91136/burstdeck/blob/main/SECURITY.md

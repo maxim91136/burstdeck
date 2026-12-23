@@ -32,7 +32,7 @@ Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default b
 ## Safety
 
 - **No stored AWS keys.** The panel is its own OpenID Connect issuer; AWS trusts it through a short-lived token it signs itself.
-- **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only write their own results.
+- **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only store results in your bucket and read code and input files whose exact name they know; your script itself gets no AWS rights at all.
 - **Monthly budget with an emergency stop.** At 100 %, AWS itself blocks new starts.
 - **Your panel is yours.** It sits behind Cloudflare Access; only your login gets in.
 
@@ -53,7 +53,7 @@ Data your script needs but that does not belong in Git: upload it in the ticket 
 - New AWS accounts start with small vCPU quotas; the panel tells you before a start and links where to ask for more.
 - Input files up to 100 MB each; larger data is downloaded by your script. No secrets for your scripts yet.
 
-A project by Dreier Labs. Contact: kontakt@burstdeck.dev
+A project by Dreier Labs. Contact: kontakt@burstdeck.dev · Security: [SECURITY.md](SECURITY.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 
 ## Funding
 

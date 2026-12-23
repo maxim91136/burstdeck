@@ -1,6 +1,6 @@
 # Burstdeck
 
-> Burstdeck starts compute jobs on your own AWS account with one tap: the maximum price is shown first, an explicit approval is needed, the server deletes itself when the job ends, and no AWS access keys are stored. Open source (MIT). Product text is English, a German install guide exists. A project by Dreier Labs.
+> Burstdeck starts compute jobs on your own AWS account with one tap: the maximum price is shown first, an explicit approval is needed, the server deletes itself when the job ends, and no AWS access keys are stored. Open source (MIT). The panel, the demo and the install guide are in English and German. A project by Dreier Labs.
 
 Who it is for: tinkerers, researchers and small teams who have their own scripts but no DevOps help and want a hard cost cap. It is not a service: everyone runs their own copy on their own Cloudflare and AWS accounts, and nobody else can see or use it. The page at burstdeck.dev is a live demo with sample numbers.
 

@@ -175,7 +175,7 @@ test("access: the team may be pasted as a whole address; a broken signature is r
 });
 
 test("health: names settings that are filled in but malformed, never their values", async () => {
-  const good = { PANEL_URL: "https://deck.example.com", ACCESS_TEAM: "my-team", ACCESS_AUD: AUD };
+  const good = { PANEL_URL: "https://deck.example.com", ACCESS_TEAM: "my-team", ACCESS_AUD: "a1".repeat(32) };
   const health = async (env) => (await run(req("/api/health"), env)).json();
   assert.deepEqual(await health(good), { ok: true, missing: [] });
   assert.deepEqual(await health({ ...good, PANEL_URL: "deck.example.com", ACCESS_AUD: "my app" }), { ok: false, missing: [], wrong: ["PANEL_URL", "ACCESS_AUD"] });

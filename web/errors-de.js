@@ -142,6 +142,7 @@ const RULES = [
   R("workdir does not exist at this commit", "Den Arbeitsordner gibt es in dieser Version nicht."),
   R("job exited with code (.+)", (m) => `Der Job hat mit Code ${m[1]} aufgehört. Details im Protokoll.`),
   R("stopped from outside", "Von außen gestoppt."),
+  R("AWS reclaimed the Spot server", "AWS hat den Spot-Server zurückgeholt."),
   R("hard limit of (.+?) minutes reached", (m) => `Die feste Grenze von ${m[1]} Minuten ist erreicht.`),
   R("The server is gone without a final report\\. Check the log in S3\\.", "Der Server ist ohne Abschlussmeldung weg. Schau ins Protokoll im Bucket."),
 

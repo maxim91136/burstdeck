@@ -10,7 +10,7 @@ const SITE = "https://burstdeck.dev";
 
 function page({ lang, path, alt, title, description, body, back, backText, ogLocale }) {
   return `<!doctype html>
-<html lang="${lang}">
+<html lang="${lang}" data-skin="kristall">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
