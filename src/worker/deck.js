@@ -728,8 +728,14 @@ export class Deck {
     if (!name) throw new DeckError(400, "Ask for results or log.");
     const c = await this.credsFor(s.config, "control", {}, { minValidMs: 6 * 60_000 });
     const key = `runs/${run.id}/${name}`;
-    if (!(await aws.s3Exists(this.ctx, c, s.config.region, s.config.bucket, key)))
+    const there = (k) => aws.s3Exists(this.ctx, c, s.config.region, s.config.bucket, k);
+    if (!(await there(key))) {
+      // Every run leaves a log. Neither file a day later: the bucket's own rule has deleted them (ResultsRetentionDays).
+      const old = run.endedAt && this.ctx.now().getTime() - Date.parse(run.endedAt) > 24 * 3600_000;
+      if (old && (file === "log" || !(await there(`runs/${run.id}/log.txt`))))
+        throw new DeckError(404, "The files of this run are no longer in your bucket. AWS deletes them after the number of days set in your stack (30 unless you changed it).");
       throw new DeckError(404, file === "results" ? "This run saved no result files. Its log shows why." : "There is no log for this run (yet).");
+    }
     const url = await presignGet({ url: `https://${s.config.bucket}.s3.${s.config.region}.amazonaws.com/${key}`, region: s.config.region, credentials: c, now: this.ctx.now(), expires: 300 });
     return { url, file: name, validSeconds: 300 };
   }
