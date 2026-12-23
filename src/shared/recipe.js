@@ -77,7 +77,7 @@ export function checkRecipe(r) {
   if (r.workdir !== undefined && !relPath(r.workdir, { glob: false })) p.push("workdir: a relative folder inside the repository.");
   if (!Array.isArray(r.outputs) || r.outputs.length < 1 || r.outputs.length > MAX_OUTPUTS || !r.outputs.every((o) => relPath(o, { glob: true })))
     p.push(`outputs: 1 to ${MAX_OUTPUTS} relative paths or globs inside the working folder.`);
-  if (r.progressFile !== undefined && !relPath(r.progressFile, { glob: false })) p.push("progressFile: a relative file path.");
+  if (r.progressFile && !relPath(r.progressFile, { glob: false })) p.push("progressFile: a relative file path.");
   if (!getType(r.type)) p.push(`type: not in the catalog (${r.type}).`);
   if (!MARKETS.includes(r.market)) p.push(`market: one of ${MARKETS.join(", ")}.`);
   if (!Number.isInteger(r.hours) || r.hours < 1 || r.hours > LIMITS.maxHours) p.push(`hours: a whole number from 1 to ${LIMITS.maxHours}.`);
