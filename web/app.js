@@ -51,7 +51,8 @@ const dayTime = (iso) => (iso ? new Date(iso).toLocaleString(lang, { month: "sho
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
 const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
-const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${r.quote?.cores === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
+const coresOf = (r) => r.quote?.cores ?? TYPES.find((t) => t.type === r.type)?.vcpu ?? "?";
+const machine = (r) => `${r.type}, ${coresOf(r)} ${coresOf(r) === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
 
 // ---------- why a start failed, in the page's language ----------
 const QUOTA_CODES = ["VcpuLimitExceeded", "MaxSpotInstanceCountExceeded"];
