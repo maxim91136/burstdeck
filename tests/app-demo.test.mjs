@@ -113,6 +113,7 @@ test("editing a job changes it in place; an unchecked new link is not saved", as
   await act('[data-act="save-recipe"]');
   assert.equal(toast(), T.checkFirst);
   await act('[data-act="inspect"]');
+  assert.equal(toast(), T.demoChecked); // the demo has not read anyone's code and says so
   await act('[data-act="save-recipe"]');
   assert.equal(toast(), T.editSaved);
   assert.equal($$(".m-recipes .rows li").length, jobs);

@@ -71,7 +71,7 @@ If your script needs data that does not belong in Git, such as a series of measu
 
 - On the server they are in the folder `inputs/` next to your code. The environment variable `BURSTDECK_INPUTS` points to it.
 - **Limits:** at most 100 MB per file, 20 files, 1 GB together. File names only from letters without accents, digits, `.`, `_` and `-`.
-- **Time:** approve the run within 60 hours. After 3 days AWS deletes the files from your bucket.
+- **Time:** approve the run within 24 hours of asking for the price, after that the request expires. After 3 days AWS deletes the files from your bucket.
 - **Read-only:** your script can read the files but not change them. Copy one first to change it.
 - **Larger?** Download the data in your script, for example from a download address.
 - **Packed?** Leave disk space for unpacking.
