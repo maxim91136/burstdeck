@@ -777,7 +777,7 @@ function history(runs) {
   const { first, rest } = L.pastAtAGlance(runs);
   const unstarted = runs.filter((r) => !r.launchedAt).length; // rejected, expired, failed to start: nothing to keep
   const clear = unstarted > 1 ? `<p class="rp-clear">${sureBtn("clear-runs", "all", T.clearUnstarted(unstarted), T.clearUnstartedSure(unstarted))}</p>` : "";
-  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}${clear}`;
+  return `<ul class="rows well">${first.map(row).join("")}</ul>${rest.length ? `<details class="rp-more" data-key="past-more" ${isOpen("past-more")}><summary>${T.olderRuns(rest.length)}</summary><ul class="rows well">${rest.map(row).join("")}</ul></details>` : ""}${runs.some((r) => r.launchedAt) ? `<p class="note">${T.keepNote}</p>` : ""}${clear}`;
 }
 
 function how(openIt) {

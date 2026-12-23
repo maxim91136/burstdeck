@@ -390,7 +390,7 @@ test("a recipe from a repository: current commit and sensible suggestions, no ke
 });
 
 test("results and log: a 5-minute download link, only for files that exist", async () => {
-  const { deck, aws } = await setup();
+  const { deck, aws, clock } = await setup();
   const run = await deck.request("hello");
   await deck.approve(run.id, run.terms);
   await rejects(deck.resultLink(run.id, "results"), 404, /saved no result files/);
@@ -401,6 +401,15 @@ test("results and log: a 5-minute download link, only for files that exist", asy
   assert.equal(u.pathname, `/runs/${run.id}/results.tar.gz`);
   assert.equal(u.searchParams.get("X-Amz-Expires"), "300");
   assert.ok(u.searchParams.get("X-Amz-Security-Token"), "temporary credentials only");
+  // long after the run, with no log either: the bucket's rule has deleted the files, and the panel says exactly that
+  aws.advance(); aws.report(run.id, "done", { exitCode: 0 }); aws.selfShutdown([...aws.instances.keys()][0]); await deck.reconcile(); aws.advance(); await deck.reconcile();
+  aws.s3.delete(`bd-results/runs/${run.id}/results.tar.gz`);
+  await rejects(deck.resultLink(run.id, "results"), 404, /saved no result files/);
+  clock.add(31 * 24 * 3600_000);
+  await rejects(deck.resultLink(run.id, "log"), 404, /30 unless you changed it/);
+  await rejects(deck.resultLink(run.id, "results"), 404, /30 unless you changed it/);
+  aws.s3.set(`bd-results/runs/${run.id}/log.txt`, "log");
+  await rejects(deck.resultLink(run.id, "results"), 404, /saved no result files/);
   await rejects(deck.resultLink(run.id, "../../etc"), 400);
   await rejects(deck.resultLink("nope", "log"), 404);
 });

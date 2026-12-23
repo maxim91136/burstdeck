@@ -19,6 +19,8 @@ No stack update needed. The server script comes from the panel, so it is new wit
 - Edit a saved job, or bring it to the current version of its code, without creating it again.
 - A new job shows up in the list at once after saving (in the demo it could take up to 30 seconds).
 - The region no longer runs into the look buttons at the top of wide pages.
+- The panel and the guides now say how long results stay in your bucket: 30 days unless you set another number in the stack. A later download says so instead of blaming the run.
+- The install guide follows Cloudflare's current menus (one-click Access for the panel's address).
 - Stopping a run asks once more.
 - `/api/health` names a setting that is filled in but malformed. The Access team may be pasted as a whole address.
 - Every finished run has a receipt: server, place, code version, time, maximum price before and upper bound of the cost after.
