@@ -23,6 +23,9 @@ No stack update needed. The server script comes from the panel, so it is new wit
 - The panel and the guides now say how long results stay in your bucket: 30 days unless you set another number in the stack. A later download says so instead of blaming the run.
 - The install guide follows Cloudflare's current menus (one-click Access for the panel's address).
 - Stopping a run asks once more.
+- On phones all boxes are equally wide; on narrow ones nothing is cut off at the right edge any more.
+- Input files: the panel and the guides now name the real deadline. A price request expires after 24 hours, not 60.
+- The demo no longer says it found a version of code it never read, and its own computation is labelled as running in the browser.
 - `/api/health` names a setting that is filled in but malformed. The Access team may be pasted as a whole address.
 - Every finished run has a receipt: server, place, code version, time, maximum price before and upper bound of the cost after.
 - Pass a job on as a link or as a "Run with Burstdeck" button for a README. The link fills in the form in the other person's own panel and starts nothing. Such a job stays marked, never replaces another job, and shows command and cost before you approve.

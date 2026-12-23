@@ -71,7 +71,7 @@ Braucht dein Skript Daten, die nicht ins Git gehören, zum Beispiel eine Messrei
 
 - Auf dem Server liegen sie im Ordner `inputs/` neben deinem Code. Die Umgebungsvariable `BURSTDECK_INPUTS` zeigt auf den Ordner.
 - **Grenzen:** höchstens 100 MB je Datei, 20 Dateien, zusammen 1 GB. Dateinamen nur aus Buchstaben ohne Umlaute, Ziffern, `.`, `_` und `-`.
-- **Zeit:** Gib den Lauf innerhalb von 60 Stunden frei. Nach 3 Tagen löscht AWS die Dateien aus deinem Bucket.
+- **Zeit:** Gib den Lauf innerhalb von 24 Stunden nach der Preisanfrage frei, danach verfällt sie. Nach 3 Tagen löscht AWS die Dateien aus deinem Bucket.
 - **Nur lesbar:** Dein Skript kann die Dateien lesen, aber nicht ändern. Zum Ändern erst kopieren.
 - **Größer?** Lade die Daten im Skript selbst herunter, zum Beispiel von einer Download-Adresse.
 - **Gepackt?** Denk beim Plattenplatz ans Entpacken.

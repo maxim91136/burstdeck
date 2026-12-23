@@ -523,7 +523,7 @@ function running(r) {
       <h3 class="run-name">${esc(r.recipeName)}${sampleTag(r)}</h3>
       <span class="run-cost">${money(r.spentCentsUpTo ?? 0)} <span class="of">${T.of} ${money(r.maxCents)}</span></span>
       <span class="ledbar" role="img" aria-label="${T.percentUsed(Math.round(used * 100), r.hours)}">${cells}</span>
-      <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
+      <span class="run-sub"><span class="state" data-tone="live">${label}</span><span>${computing.has(r.id) ? T.browserRun : r.deadlineAt ? T.left(hm(mins(state.now, r.deadlineAt))) : ""}</span></span>
       ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(L.utcToLocal(lang, r.progress, r.reportedAt || state.now))}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
     </summary>
     <div class="run-detail">
@@ -624,7 +624,7 @@ function recipeForm() {
   const t = pickType(d.cores, d.mem);
   const key = "form";
   const title = d.id ? T.editTitle(state.recipes.find((r) => r.id === d.id)?.name || d.name) : T.newRecipe;
-  const checked = d.commit && d.id && !d.branch ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.savedVersion(d.commit.slice(0, 7)))}</p>` : d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
+  const checked = d.commit && d.id && !d.branch ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(T.savedVersion(d.commit.slice(0, 7)))}</p>` : d.commit ? `<p class="rf-found"><span class="lamp" data-on="green"></span>${esc(preview ? T.demoChecked : T.foundVersion(d.branch || "HEAD", d.commit.slice(0, 7)))}</p>` : "";
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${esc(title)}</summary>
     <form id="recipe-form" novalidate>
@@ -1181,7 +1181,7 @@ main.addEventListener("click", async (e) => {
         const r = await api("inspect", { repo: draft.repo, ...(draft.private ? { private: true, githubToken } : {}) });
         Object.assign(draft, { repo: r.repo, codeOf: r.repo, commit: r.commit, branch: r.branch, name: draft.name || r.name, run: draft.run || r.run, setup: draft.setup || r.setup });
         open.set("form", true); render();
-        toast(r.run ? T.repoReady : T.repoReadyNoRun);
+        toast(preview ? T.demoChecked : r.run ? T.repoReady : T.repoReadyNoRun);
         if (!r.run) $("#rf-run")?.focus({ preventScroll: true });
         return;
       }
@@ -1373,7 +1373,7 @@ async function switchSound() { // a new style brings its own room tone
 // ---------- preview with sample data (design review only, clearly labelled) ----------
 const demo = new Demo({ lang: () => lang });
 function previewApi(path, body) {
-  if (path === "inspect") return { repo: body.repo || "https://github.com/example/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", branch: "main", name: "sim", files: ["requirements.txt", "main.py"], setup: "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt", run: "python3 main.py" };
+  if (path === "inspect") return { repo: body.repo || "https://github.com/example/sim", commit: "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39", branch: "main", name: (body.repo || "").split("/").filter(Boolean).pop()?.replace(/\.git$/, "") || "sim", files: ["requirements.txt", "main.py"], setup: "apt-get install -y -q python3-pip && pip3 install --break-system-packages -r requirements.txt", run: "python3 main.py" };
   return demo.handle(path, body);
 }
 if (preview) $("#preview-note").hidden = false;
