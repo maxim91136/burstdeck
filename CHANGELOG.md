@@ -24,7 +24,8 @@ No stack update needed. The server script comes from the panel, so it is new wit
 - Stopping a run asks once more.
 - `/api/health` names a setting that is filled in but malformed. The Access team may be pasted as a whole address.
 - Every finished run has a receipt: server, place, code version, time, maximum price before and upper bound of the cost after.
-- Pass a job on as a link or as a "Run with Burstdeck" button for a README. The link fills in the form in the other person's own panel and starts nothing.
+- Pass a job on as a link or as a "Run with Burstdeck" button for a README. The link fills in the form in the other person's own panel and starts nothing. Such a job stays marked, never replaces another job, and shows command and cost before you approve.
+- "What exactly runs" on every ticket now also names the command and the install step.
 - The demo on burstdeck.dev computes for real: the browser estimates π on up to eight cores for twelve seconds and hands over the result as a file. No server, nothing leaves the device.
 - Suggestions for Rust, Go and make projects.
 

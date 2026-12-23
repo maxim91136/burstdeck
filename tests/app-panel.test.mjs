@@ -73,6 +73,13 @@ test("the job from the link is filled in, shown in full, and only counts once it
   await act('[data-act="save-recipe"]');
   assert.equal(toast(), T.recipeSaved);
   assert.ok(!$(".linked-note"));
+  assert.ok($(".m-recipes .rows").textContent.includes(T.fromLink), "it stays marked in the list");
+  await act('.rows [data-act="request"]');
+  assert.ok($(".ticket .linked-note").textContent.includes(T.linkedTicket));
+  assert.ok($(".ticket .linked-note").textContent.includes("python3 run.py"), "the ticket shows the command next to the price");
+  assert.ok($(".ticket .digits"));
+  await act('.ticket [data-act="reject"]');
+  await act('[data-act="remove-run"]'); await act('[data-act="remove-run"]');
   await act('[data-act="edit-job"]');
   await act('.rf-share [data-act="copy"]');
   assert.match(page.win.copied, /^https:\/\/burstdeck\.dev\/#job\?repo=/);
@@ -148,6 +155,20 @@ test("prices, month cost and budget are read only on a tap", async () => {
   $('details[data-key="budget"]').open = true;
   await act('[data-act="budget-read"]');
   assert.match($(".m-budget").textContent, /20/);
+});
+
+test("a job from a link names what it may cost before anything is asked for: the dearest server, 72 hours", async () => {
+  const recipes = await deck.storage.get("recipes");
+  const ranked = (await deck.storage.get("cache")).board.ranked;
+  const dear = ranked.reduce((a, b) => (Number(b.usdPerHour) > Number(a.usdPerHour) ? b : a));
+  const top = { ...Object.values(recipes)[0], id: "link-big-4f1c2a", name: "Big", type: dear.type, hours: 72, fromLink: true };
+  await deck.storage.put("recipes", { ...recipes, [top.id]: top });
+  await later();
+  await act(`[data-act="edit-job"][data-id="${top.id}"]`);
+  assert.ok($(".linked-cost").textContent.includes(new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(Math.ceil(Number(dear.usdPerHour) * 7200) / 100)));
+  await act('[data-act="edit-cancel"]');
+  await deck.storage.put("recipes", recipes);
+  await later();
 });
 
 test("without a connection the last state stays, with its age; back online the note goes", async () => {

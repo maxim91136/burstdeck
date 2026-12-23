@@ -20,6 +20,7 @@ export const RECIPE_EXAMPLE = Object.freeze({
   hours: 1,
   diskGiB: 16,
   private: false,
+  fromLink: false,
 });
 
 /** owner and name of a github.com repository, or null. Private repositories are GitHub only for now. */
@@ -69,6 +70,7 @@ export function checkRecipe(r) {
   if (!validRepo(r.repo)) p.push("repo: an https Git URL without user, password, port or query.");
   if (r.private !== undefined && typeof r.private !== "boolean") p.push("private: true or false.");
   else if (r.private && !githubRepo(r.repo)) p.push("private: private repositories work on github.com only, for example https://github.com/you/your-project");
+  if (r.fromLink !== undefined && typeof r.fromLink !== "boolean") p.push("fromLink: true or false.");
   if (!COMMIT.test(r.commit ?? "")) p.push("commit: the full commit hash (40 or 64 hex characters). Branch names are not allowed, so you approve exactly the code that runs.");
   if (!command(r.setup, false)) p.push(`setup: plain text, up to ${MAX_CMD} characters.`);
   if (!command(r.run, true)) p.push(`run: required, plain text, up to ${MAX_CMD} characters.`);
@@ -91,5 +93,6 @@ export function normalizeRecipe(r) {
     setup: r.setup || "", run: r.run, workdir: r.workdir || ".",
     outputs: [...r.outputs], progressFile: r.progressFile || "",
     type: r.type, market: r.market, hours: r.hours, diskGiB: r.diskGiB, private: r.private === true,
+    fromLink: r.fromLink === true, // filled in by a link someone passed on: every approval says so
   };
 }

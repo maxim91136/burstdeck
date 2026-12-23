@@ -43,17 +43,25 @@ export function pickType(types, cores, mem) {
   return list.find((t) => t.vcpu >= cores) || list.at(-1);
 }
 
+/** A job from a link never takes the place of another one: a fork shares name and commit with the original. */
+function linkedId(d, taken) {
+  const base = `link-${slug(d.name).slice(0, 24)}-${d.commit.slice(0, 6)}`;
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 /** The job the form describes, as the API stores it. */
-export function recipeFromDraft(d, types) {
+export function recipeFromDraft(d, types, taken = []) {
   // An edited job keeps its id, so it is changed in place and not stored a second time.
-  const id = d.id || [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40);
+  const id = d.id || (d.linked ? linkedId(d, taken) : [d.template || slug(d.name), d.commit.slice(0, 6)].join("-").slice(0, 40));
   return {
     id, name: (d.name || "").trim(), repo: d.repo, commit: d.commit, setup: d.setup || "", run: (d.run || "").trim(),
     workdir: (d.workdir || ".").trim() || ".",
     outputs: d.outputs === "custom" ? (d.patterns || "").split("\n").map((x) => x.trim()).filter(Boolean) : ["**"],
     ...(d.progressFile?.trim() ? { progressFile: d.progressFile.trim() } : {}),
     type: d.type || pickType(types, d.cores, d.mem).type, market: d.spot ? "spot" : "on-demand", hours: Number(d.hours), diskGiB: Number(d.diskGiB || 16),
-    ...(d.private ? { private: true } : {}),
+    ...(d.private ? { private: true } : {}), ...(d.linked ? { fromLink: true } : {}),
   };
 }
 
@@ -67,16 +75,17 @@ export function draftFromRecipe(r, types) {
     id: r.id, name: r.name, repo: r.repo || "", commit: r.commit, setup: r.setup || "", run: r.run || "", workdir: r.workdir || ".",
     progressFile: r.progressFile || "", outputs: all ? "all" : "custom", patterns: all ? "" : r.outputs.join("\n"),
     cores, mem, type: pickType(types, cores, mem)?.type === r.type ? "" : r.type,
-    spot: r.market !== "on-demand", hours: r.hours, diskGiB: r.diskGiB || 16, private: Boolean(r.private),
+    spot: r.market !== "on-demand", hours: r.hours, diskGiB: r.diskGiB || 16, private: Boolean(r.private), linked: Boolean(r.fromLink),
   };
 }
 
 // ---------- a job in a link ----------
 export const JOB_LINK = "https://burstdeck.dev/#job?";
 const JOB_TEXT = { repo: 300, name: 80, run: 1000, setup: 1000, dir: 200, progress: 200 };
-// Characters that make a text look different from what it is: control, invisible and direction marks.
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const okRepo = (v) => { try { const u = new URL(v); return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && u.pathname.length > 1; } catch { return false; } };
+// Characters that make a text look different from what it is: control, invisible, blank and direction marks.
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{DI}\u2800]|(?! )\p{Zs}/u;
+// The same shape the panel accepts, letter by letter: no look-alike letters from other alphabets, no port, no login.
+const okRepo = (v) => /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[A-Za-z0-9._~-]+){2,}$/.test(v) && !v.split("/").includes("..");
 
 /** Everything a job link says, as query text. Private code stays out: a stranger could not open it anyway. */
 export function jobQuery(d) {

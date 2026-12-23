@@ -38,7 +38,7 @@ Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default b
 
 ## Pass a job on
 
-A job fits into a link. Whoever opens it gets the form in their own panel filled in: code, command, install step, size, time limit. The link starts nothing; checking, price and approval stay with them. In your panel: **Edit → Pass this job on**, then copy the link or this button for a README:
+A job fits into a link. Whoever opens it gets the form in their own panel filled in: code, command, install step, size, time limit. The link starts nothing; checking, price and approval stay with them. The job stays marked as coming from a link, and its ticket shows the full command next to the maximum price. In your panel: **Edit → Pass this job on**, then copy the link or this button for a README:
 
 [![Run with Burstdeck](web/badge.svg)](https://burstdeck.dev/recipes/pi/)
 

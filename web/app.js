@@ -299,6 +299,7 @@ function ticket(r) {
         <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : needsToken ? T.tokenFirst : uploading ? T.inputsWait : T.liftToApprove}</p>
       </div>
     </div>
+    ${r.recipe?.fromLink ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedTicket}</p>${linkedFacts({ ...r.recipe, repo: r.repo, type: r.type, hours: r.hours })}</div>` : ""}
     ${r.recipe?.private ? `<div class="ticket-token">${needsToken ? `<p>${T.privateTicket}</p>` : ""}${tokenBox(r.id)}</div>` : ""}
     ${inputsBox(r)}
     ${regionPick(r)}
@@ -308,6 +309,7 @@ function ticket(r) {
     <details class="ticket-more" data-key="more:${r.id}" ${isOpen(`more:${r.id}`)}><summary>${T.whatRuns}</summary>
       <dl>
         <dt>${T.code}</dt><dd>${esc(r.repo || "")} @ ${esc(r.commit.slice(0, 12))}</dd>
+        ${[[T.linkedSetup, r.recipe?.setup], [T.runLabel, r.recipe?.run]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}
         <dt>${T.perCoreHour}</dt><dd>${microUsd(q.perCoreHourMicro)}</dd>
         <dt>${T.yourQuota}</dt><dd>${r.capacity?.quota ?? T.unknown} ${T.cores}</dd>
         <dt>${T.notIncluded}</dt><dd>${esc(T.excludes.join(", "))}</dd>
@@ -537,7 +539,7 @@ function running(r) {
 
 function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
-    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
+    <li><p class="name">${esc(r.name)}${sampleTag(r)}${r.fromLink ? ` <span class="sample-tag">${T.fromLink}</span>` : ""}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button>
       ${s.runs.some((x) => x.recipeId === r.id && (x.state === "requested" || LIVE.includes(x.state))) ? "" : `<span class="dl"><button class="key quiet" data-act="edit-job" data-id="${esc(r.id)}" aria-label="${esc(T.editTitle(r.name))}">${T.editJob}</button>${sureBtn("delete-job", r.id, T.deleteJob, T.deleteJobSure)}</span>`}</li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
   // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
@@ -591,10 +593,17 @@ function chips(name, values, current, label) {
 }
 
 /** What a link would run, in full: a long command must not hide its end in a one-line field. */
-function linkedFacts(d) {
+function linkedFacts(d, cost = "") {
   const t = TYPES.find((x) => x.type === d.type) || pickType(d.cores, d.mem);
-  const rows = [[T.linkedCode, d.repo], [T.workdirLabel, d.workdir === "." ? "" : d.workdir], [T.linkedSetup, d.setup], [T.runLabel, d.run], [T.sizeLabel, `${serverWords(t.type)}, ${T.upTo(d.hours)}`]].filter(([, v]) => v);
-  return `<dl class="linked-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v === d.repo ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer"><code>${esc(v)}</code></a>` : `<code>${esc(v)}</code>`}</dd>`).join("")}</dl>`;
+  const rows = [[T.linkedCode, d.repo], [T.workdirLabel, d.workdir === "." ? "" : d.workdir], [T.linkedSetup, d.setup], [T.runLabel, d.run], [T.sizeLabel, `${serverWords(t.type)}, ${T.upTo(d.hours)}`], [T.linkedCost, cost]].filter(([, v]) => v);
+  return `<dl class="linked-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v === d.repo ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer"><code>${esc(v)}</code></a>` : v === cost ? `<b class="linked-cost">${esc(v)}</b>` : `<code>${esc(v)}</code>`}</dd>`).join("")}</dl>`;
+}
+
+/** What it may cost if it runs to its limit, as far as known before the ticket with the exact price. Sample prices do not count. */
+function linkedCost(d) {
+  const type = d.type || pickType(d.cores, d.mem).type;
+  const usd = preview ? 0 : Number(state.board?.ranked?.find((o) => o.type === type)?.usdPerHour) || 0;
+  return usd ? T.linkedCostAbout(money(Math.ceil(usd * d.hours * 100)), d.hours) : T.linkedCostLater;
 }
 
 /** On burstdeck.dev: the passed-on job, and the way into the visitor's own panel. */
@@ -603,7 +612,7 @@ function linkedCard() {
   try { mine = localStorage.getItem("burstdeck-panel") || ""; } catch { /* storage may be blocked */ }
   return module("linked", {
     title: T.linkedTitle, count: "", lamp: "amber", cls: "m-linked", defaultOpen: true,
-    body: `<h3 class="linked-name">${esc(linked.name || linked.repo.replace(/^https:\/\//, ""))}</h3>${linkedFacts(linked)}<p class="linked-warn">${T.linkedWarn}</p>
+    body: `<h3 class="linked-name">${esc(linked.name || linked.repo.replace(/^https:\/\//, ""))}</h3>${linkedFacts(linked, linkedCost(linked))}<p class="linked-warn">${T.linkedWarn}</p>
       <label class="rf-field" for="own-panel"><span class="rf-label">${T.ownPanel}</span></label>
       <p class="rf-row"><input id="own-panel" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://burstdeck.name.workers.dev" value="${esc(mine)}"> <button type="button" class="key light" data-act="open-linked">${T.openInPanel}</button></p>
       <p class="rf-hint">${T.ownPanelHint} <a href="${L.installUrl(lang)}" target="_blank" rel="noopener">${T.installOwn}</a></p>`,
@@ -619,7 +628,7 @@ function recipeForm() {
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${esc(title)}</summary>
     <form id="recipe-form" novalidate>
-      ${d.linked ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedWarn}</p>${linkedFacts(d)}</div>` : ""}
+      ${d.linked ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedWarn}</p>${linkedFacts(d, linkedCost(d))}</div>` : ""}
       ${d.id || d.linked ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
         <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
         <span class="rf-hint">${T.templatesHint}</span></div>`}
@@ -681,7 +690,7 @@ function readDraft() {
   });
 }
 
-const recipeFromDraft = () => L.recipeFromDraft(draft, TYPES);
+const recipeFromDraft = () => L.recipeFromDraft(draft, TYPES, state.recipes.map((r) => r.id));
 
 /** Families as headings, every exact model inside: name, size, price per hour and per core, where. */
 function board(s) {

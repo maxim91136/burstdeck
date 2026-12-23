@@ -97,6 +97,7 @@ const RULES = [
   R("name: a single line of plain text\\.", "Name: eine Zeile einfacher Text."),
   R("repo: an https Git URL without user, password, port or query\\.", "Code: eine https-Git-Adresse ohne Benutzer, Passwort, Port oder Parameter."),
   R("private: true or false\\.", "Privat: ja oder nein."),
+  R("fromLink: true or false\\.", "Aus einem Link: ja oder nein."),
   R("private: private repositories work on github\\.com only, for example (.+)", (m) => `Privat: Private Repositorys gehen nur auf github.com, zum Beispiel ${m[1]}`),
   R("commit: the full commit hash \\(40 or 64 hex characters\\)\\. Branch names are not allowed, so you approve exactly the code that runs\\.", "Version: der volle Commit-Hash (40 oder 64 Hex-Zeichen). Branch-Namen gehen nicht, damit du genau den Code freigibst, der läuft."),
   R("setup: plain text, up to (.+?) characters\\.", (m) => `Vorbereitung: einfacher Text, höchstens ${m[1]} Zeichen.`),
