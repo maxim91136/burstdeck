@@ -21,6 +21,8 @@ No stack update needed. The server script comes from the panel, so it is new wit
 - The region no longer runs into the look buttons at the top of wide pages.
 - Stopping a run asks once more.
 - `/api/health` names a setting that is filled in but malformed. The Access team may be pasted as a whole address.
+- Every finished run has a receipt: server, place, code version, time, maximum price before and upper bound of the cost after.
+- The demo on burstdeck.dev computes for real: the browser estimates π on up to eight cores for twelve seconds and hands over the result as a file. No server, nothing leaves the device.
 - Suggestions for Rust, Go and make projects.
 
 ## 1.0 (2026-12-06)

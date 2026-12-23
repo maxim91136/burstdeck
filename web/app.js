@@ -7,6 +7,8 @@ import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
 import * as L from "./logic.js";
 import { deMessage } from "./errors-de.js";
+import { PiRun, rightDigits } from "./pi.js";
+import { PiView } from "./pi-view.js";
 import { INPUT_LIMITS, checkInputs, diskNeededGiB, inputStale, isPacked } from "./inputs.generated.js";
 import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
@@ -36,6 +38,7 @@ document.documentElement.classList.add("js"); // lets the style sheet show only 
 let T = texts(lang);
 const liveLost = new Set(); // runs whose last live request failed: the panel says so instead of looking frozen
 const liveText = new Map(); // run id -> the last lines the job printed (plain text; kept across redraws)
+const computing = new Map(); // demo runs this browser is computing right now: run id -> { view, pi, … }
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 const isOpen = (key) => (open.get(key) ? "open" : "");
 
@@ -545,11 +548,11 @@ function running(r) {
       ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(L.utcToLocal(lang, r.progress, r.reportedAt || state.now))}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
     </summary>
     <div class="run-detail">
-      <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
-      ${!r.progress && r.state === "starting" ? `<p>${T.waitingReport}</p>` : ""}
-      ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
+      ${computing.has(r.id) ? "" : `<p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>`}
+      ${!r.progress && r.state === "starting" && !computing.has(r.id) ? `<p>${T.waitingReport}</p>` : ""}
+      ${computing.has(r.id) ? `${computing.get(r.id).instead ? `<p>${T.piInstead}</p>` : ""}<div class="pi-stage" id="pi-${r.id}"></div>` : ["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
       <p class="live-lost" id="live-lost-${r.id}" role="status" ${liveLost.has(r.id) ? "" : "hidden"}>${T.liveLost}</p>` : ""}
-      <p>${T.costNote}</p>
+      ${computing.has(r.id) ? "" : `<p>${T.costNote}</p>`}
       ${["starting", "running"].includes(r.state) ? `<p>${sureBtn("stop", r.id, T.stop, T.stopSure)}</p>` : ""}
     </div>
   </details>`;
@@ -738,11 +741,37 @@ const sureBtn = (act, id, label, ask) => {
   return `<button class="key quiet${on ? " sure" : ""}" data-act="${act}" data-id="${esc(id)}" ${on ? 'aria-live="polite"' : ""}>${on ? ask : label}</button>`;
 };
 
+/** A finished run on one slip: what was promised before, what came of it. Real numbers of the run, nothing estimated twice. */
+function receipt(r) {
+  const key = `receipt:${r.id}`;
+  const seconds = Math.max(0, Math.round((Date.parse(r.endedAt) - Date.parse(r.launchedAt)) / 1000));
+  const b = r.browser; // the demo: computed right here
+  const lines = [
+    [T.rcJob, r.recipeName],
+    b ? [T.rcWhere, T.rcBrowser(b.cores)] : [T.rcServer, machine(r)],
+    !b && r.region && [T.rcPlace, place(r.region)],
+    !b && r.commit && [T.rcCode, r.commit.slice(0, 7)],
+    [T.rcStart, dayTime(r.launchedAt)], [T.rcEnd, dayTime(r.endedAt)], [T.rcTime, T.dur(b ? Math.round(b.seconds) : seconds)],
+    b && [T.rcPoints, bigNumber(b.points)], b && [T.rcResult, `π ≈ ${new Intl.NumberFormat(lang, { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(b.pi_estimate)}`],
+    !b && [T.rcEndState, stateLabel(r.state)],
+    r.maxCents !== undefined && [T.rcMax, money(r.maxCents)],
+    r.spentCentsUpTo !== undefined && [b ? T.rcCostSample : T.rcCost, T.upToCost(money(r.spentCentsUpTo)), "sum"],
+    r.maxCents !== undefined && r.spentCentsUpTo !== undefined && r.maxCents > r.spentCentsUpTo && [T.rcLeft, T.rcAtLeast(money(r.maxCents - r.spentCentsUpTo))],
+  ].filter(Boolean);
+  const end = b ? T.rcNoServer : T.rcGone, note = b ? T.rcNoteDemo : T.rcNote;
+  const text = [`Burstdeck, ${T.receiptTitle}`, ...lines.map(([k, v]) => `${k}: ${v}`), end, note].join("\n");
+  return `<details class="receipt" data-key="${key}" ${isOpen(key)}><summary>${T.receipt}</summary>
+    <div class="slip"><p class="slip-title">${T.receiptTitle}${b ? "" : sampleTag(r)}</p>
+      <dl>${lines.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+      <p class="slip-end">${esc(end)}</p><p class="slip-note">${esc(note)}</p>
+      <button class="key" data-act="copy" data-text="${esc(text)}">${T.receiptCopy}</button></div></details>`;
+}
+
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
   const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}${!r.error && r.detail && r.state !== "done" ? `. ${esc(sentenceCase(say(r.detail)))}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
-      <span class="dl">${r.launchedAt ? `<button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button>` : ""}${sureBtn("remove-run", r.id, T.removeRun, r.launchedAt ? T.removeRunSureResults : T.removeRunSure)}</span></li>`;
+      <span class="dl">${r.launchedAt ? `<button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button>` : ""}${sureBtn("remove-run", r.id, T.removeRun, r.launchedAt ? T.removeRunSureResults : T.removeRunSure)}</span>${r.launchedAt && r.endedAt ? receipt(r) : ""}</li>`;
   // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.
   const { first, rest } = L.pastAtAGlance(runs);
   const unstarted = runs.filter((r) => !r.launchedAt).length; // rejected, expired, failed to start: nothing to keep
@@ -856,6 +885,7 @@ function wire() {
     if (d.dataset.key === "form" && wide.matches) { readDraft(); render(); } // the wide form lives outside the columns
   });
   fillColumns();
+  for (const [id, c] of computing) { c.view.label(); document.getElementById(`pi-${id}`)?.replaceChildren(c.view.el); }
   for (const btn of main.querySelectorAll(".redbutton")) {
     const housing = btn.closest(".housing");
     const label = housing.parentElement.querySelector(".arm-label");
@@ -938,13 +968,69 @@ async function approve(id) {
   const run = state.runs.find((r) => r.id === id);
   try {
     const r = await api(`runs/${id}/approve`, { terms: run.terms, ...(run.recipe?.private ? { githubToken } : {}) });
-    if (r.state === "launch_failed") { await refresh(); toast(new DOMParser().parseFromString(failText(r), "text/html").body.textContent, "fault"); } else toast(preview ? T.demoApproved : T.approved);
+    if (r.state === "launch_failed") { await refresh(); toast(new DOMParser().parseFromString(failText(r), "text/html").body.textContent, "fault"); } else toast(preview ? (compute(run) ? T.demoComputes : T.demoApproved) : T.approved);
   } catch (e) {
     if (e.data?.needsToken) githubToken = "";
     toast(e.data?.needsToken ? T.tokenNeeded : e.message, "fault");
   }
   for (const h of main.querySelectorAll(".housing[data-armed]")) delete h.dataset.armed;
   await refresh();
+  if (computing.has(id)) document.getElementById(`pi-${id}`)?.closest(".run").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+}
+
+// ---------- the demo computes for real: the visitor's browser instead of a server ----------
+const COMPUTE_S = 12, BOOT_MS = 2500, MAX_WORKERS = 8;
+const bigNumber = (n) => new Intl.NumberFormat(lang, { notation: "compact", compactDisplay: "short", maximumSignificantDigits: 3 }).format(n);
+
+/** Shows the approved run at once, "boots" for a moment, then lets every core of this device estimate π. */
+function compute(run) {
+  if (typeof Worker === "undefined") return false;
+  const recipe = state.recipes.find((r) => r.id === run.recipeId);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const view = new PiView({ words: () => T, seg: sevenSeg, big: bigNumber, theme: () => [css("--pi-in"), css("--pi-out")] });
+  const c = { view, instead: !(run.recipeId === "estimate-pi" || recipe?.workdir === "pi"), pi: null, timer: 0 };
+  computing.set(run.id, c);
+  open.set("run", true); open.set(`run:${run.id}`, true);
+  c.timer = setTimeout(() => {
+    demo.report(run.id, { state: "running" });
+    c.pi = new PiRun({
+      cores: Math.min(MAX_WORKERS, Math.max(1, navigator.hardwareConcurrency || 2)), seconds: COMPUTE_S,
+      makeWorker: () => new Worker("pi-worker.js", { type: "module" }),
+      onChange: (pi, dots) => view.report(pi, dots),
+      onDone: () => computed(run.id, c),
+      onError: () => { computing.delete(run.id); demo.handle(`runs/${run.id}/stop`); toast(T.demoFailed, "fault"); refresh(); },
+    });
+    view.start(c.pi);
+    refresh();
+  }, BOOT_MS);
+  return true;
+}
+
+/** The end: the run moves to the past runs with its receipt open, the result is a real file. */
+async function computed(id, c, stopped = false) {
+  computing.delete(id);
+  demo.report(id, { state: stopped ? "stopped" : "done", browser: c.pi.result() });
+  open.set("past", true); open.set(`receipt:${id}`, true);
+  await refresh();
+  toast(T.demoDone(rightDigits(c.pi.pi)));
+  main.querySelector(`[data-key="receipt:${CSS.escape(id)}"]`)?.closest("li").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+}
+
+/** Stops the demo's computation. With points on the table there is a result, like in the panel. */
+function stopComputing(id) {
+  const c = computing.get(id);
+  if (!c) return false;
+  clearTimeout(c.timer);
+  if (!c.pi?.points) { c.pi?.close(); computing.delete(id); return false; }
+  c.pi.close(); computed(id, c, true);
+  return true;
+}
+
+function saveFile(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 // ---------- other actions ----------
@@ -1056,7 +1142,7 @@ main.addEventListener("click", async (e) => {
         b.disabled = false;
         return;
       }
-      case "stop": await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
+      case "stop": if (stopComputing(id)) return; await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
       case "board": await api("board", {}); break;
       case "spend": await api("spend", {}); break;
       case "copy": await navigator.clipboard.writeText(b.dataset.text); toast(T.copied); b.disabled = false; return;
@@ -1104,6 +1190,12 @@ main.addEventListener("click", async (e) => {
         break;
       }
       case "result": {
+        const mine = state.runs.find((r) => r.id === id)?.browser;
+        if (mine) {
+          if (b.dataset.file === "log") saveFile("job.log", `${JSON.stringify(mine)}\n`); else saveFile("pi.json", `${JSON.stringify(mine, null, 2)}\n`);
+          b.disabled = false;
+          return;
+        }
         const r = await api(`runs/${id}/result`, { file: b.dataset.file });
         if (r.url) window.open(r.url, "_blank", "noopener"); else toast(T.notInPreview);
         b.disabled = false;

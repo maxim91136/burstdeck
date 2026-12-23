@@ -74,3 +74,19 @@ test("guide texts split into sentences without breaking addresses", async () => 
   assert.deepEqual(sentences("Für alle. Es hat eine Adresse wie burstdeck.dein-name.workers.dev und ist zu. Mit /api/health am Ende „ok“: true!"),
     ["Für alle.", "Es hat eine Adresse wie burstdeck.dein-name.workers.dev und ist zu.", "Mit /api/health am Ende „ok“: true!"]);
 });
+
+test("a run the browser computed ends with its cost at the sample price and stays when the job runs again", () => {
+  const d = demo();
+  const t = d.handle("runs", { recipeId: "estimate-pi" });
+  d.handle(`runs/${t.id}/approve`, {});
+  d.report(t.id, { state: "running" });
+  assert.equal(d.handle("state").runs.find((r) => r.id === t.id).endedAt, undefined);
+  d.report(t.id, { state: "done", browser: { points: 1 } });
+  const run = d.handle("state").runs.find((r) => r.id === t.id);
+  assert.equal(run.endedAt, NOW.toISOString());
+  assert.ok(run.spentCentsUpTo <= run.maxCents);
+  const again = d.handle("runs", { recipeId: "estimate-pi" });
+  assert.notEqual(again.id, t.id);
+  assert.equal(d.handle("state").runs.filter((r) => r.recipeId === "estimate-pi").length, 2);
+  d.report("unknown", { state: "done" }); // a run that is gone stays gone
+});

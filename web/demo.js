@@ -1,6 +1,7 @@
 // The demo behind the preview and burstdeck.dev: the same answers as the real panel's API, but made up and
 // kept in memory for this page. "Get the price" builds a ticket for exactly that job, approving moves it to
-// "Running", rejecting removes it. Nothing leaves the browser, nothing starts anywhere.
+// "Running", rejecting removes it. Nothing leaves the browser, no server starts anywhere. What an approved run then
+// does is real: the visitor's browser estimates π (pi.js), and app.js reports here how far it is.
 import { SAMPLE, PER_CORE, SAMPLE_SPOT } from "./sample.js";
 import { TYPES } from "./catalog.generated.js";
 
@@ -8,6 +9,8 @@ import { TYPES } from "./catalog.generated.js";
 const REGION_FACTORS = [["us-east-2", 1], ["us-east-1", 1.004], ["eu-north-1", 1.052], ["eu-central-1", 1.085], ["eu-west-1", 1.117], ["us-west-2", 1.139]];
 const DISK_USD_PER_GIB_HOUR = 0.08 / 730; // gp3, per GiB-month
 const IPV4_USD_PER_HOUR = 0.005;
+
+const OPEN = ["requested", "launching", "starting", "running", "ending", "stopping"];
 
 const WORDS = {
   de: { busy: "Für diesen Job wartet oder läuft schon ein Lauf (Demo).", unknown: "Diesen Job gibt es in der Demo nicht." },
@@ -58,8 +61,22 @@ export class Demo {
   }
 
   ticketId(recipeId) {
-    const own = this.tickets.find((t) => t.recipeId === recipeId);
+    const own = this.tickets.find((t) => t.recipeId === recipeId && !this.finished(t.id));
     return own ? own.id : `demo${String(++this.n).padStart(4, "0")}${recipeId.replace(/[^a-z0-9]/g, "").slice(0, 8)}`;
+  }
+
+  finished(id) { return this.started.has(id) && !OPEN.includes(this.started.get(id).state); }
+
+  /** How far the browser's own computation for a run is (called by the page). */
+  report(id, change) {
+    const run = this.started.get(id);
+    if (!run || this.removed.has(id)) return;
+    const next = { ...run, ...change };
+    if (!OPEN.includes(next.state)) next.endedAt ||= this.now().toISOString();
+    // Like the panel: hourly price times time used, at the sample price.
+    const ms = (next.endedAt ? Date.parse(next.endedAt) : this.now().getTime()) - Date.parse(next.launchedAt);
+    next.spentCentsUpTo = Math.ceil((next.quote.maxMicro * Math.min(1, ms / (next.hours * 3600_000))) / 10_000);
+    this.started.set(id, next);
   }
 
   /** The demo's state: the sample, plus what happened on this page. */
@@ -89,22 +106,22 @@ export class Demo {
     const s = this.state();
     const del = path.match(/^recipes\/([a-z0-9-]+)\/delete$/);
     if (del) {
-      if (s.runs.some((r) => r.recipeId === del[1] && ["requested", "launching", "starting", "running", "ending", "stopping"].includes(r.state))) throw Object.assign(new Error(this.words().busy), { status: 409 });
+      if (s.runs.some((r) => r.recipeId === del[1] && OPEN.includes(r.state))) throw Object.assign(new Error(this.words().busy), { status: 409 });
       this.gone.add(del[1]); this.recipes = this.recipes.filter((r) => r.id !== del[1]);
       return { ok: true };
     }
     if (path === "runs/clear") {
-      const old = s.runs.filter((r) => !["requested", "launching", "starting", "running", "ending", "stopping"].includes(r.state) && !r.launchedAt);
+      const old = s.runs.filter((r) => !OPEN.includes(r.state) && !r.launchedAt);
       for (const r of old) this.removed.add(r.id);
       return { ok: true, removed: old.length };
     }
     if (path === "runs") {
       const recipe = s.recipes.find((r) => r.id === body.recipeId);
       if (!recipe) throw Object.assign(new Error(this.words().unknown), { status: 404 });
-      const open = s.runs.find((r) => r.recipeId === recipe.id && ["requested", "launching", "starting", "running", "ending", "stopping"].includes(r.state));
+      const open = s.runs.find((r) => r.recipeId === recipe.id && OPEN.includes(r.state));
       if (open) throw Object.assign(new Error(this.words().busy), { status: 409, runId: open.id });
       const t = this.ticket(recipe, body.market || "spot");
-      this.tickets = [t, ...this.tickets.filter((x) => x.recipeId !== recipe.id)];
+      this.tickets = [t, ...this.tickets.filter((x) => x.recipeId !== recipe.id || this.finished(x.id))];
       this.removed.delete(t.id); this.started.delete(t.id);
       return t;
     }
@@ -130,7 +147,7 @@ export class Demo {
     if (act === "approve") { this.started.set(id, this.start(run)); return { state: "starting" }; }
     if (act === "reject") { this.removed.add(id); return { state: "rejected" }; }
     if (act === "remove") {
-      if (["requested", "launching", "starting", "running", "ending", "stopping"].includes(run.state)) throw Object.assign(new Error(this.words().busy), { status: 409 });
+      if (OPEN.includes(run.state)) throw Object.assign(new Error(this.words().busy), { status: 409 });
       this.removed.add(id); return { ok: true, removed: 1 };
     }
     if (act === "stop") { this.removed.add(id); return { state: "stopped" }; }

@@ -4,7 +4,7 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 **Who it is for:** tinkerers, researchers and small teams who have their own scripts but no DevOps help, and want a hard cost cap.
 
-**Status:** 1.0, tested end to end on real AWS (stack update, setup check, runs with input files). Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
+**Status:** 1.0, tested end to end on real AWS (stack update, setup check, runs with input files). Try the live demo with sample prices at [burstdeck.dev](https://burstdeck.dev).
 
 **Install your own:** [INSTALL.md](INSTALL.md) · [Anleitung auf Deutsch](INSTALL.de.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it. Cloudflare asks for a payment method when you first open Zero Trust, even for the free plan; nothing is charged.
 
@@ -17,7 +17,7 @@ Burstdeck is not a service you sign up for; you run your own copy, so you need t
 - **GitHub** is free.
 - **Cloudflare** is free, but asks for a payment method when you first open Zero Trust. Nothing is charged on the free plan.
 - **AWS** bills you directly. Choose the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. New customers get credits, and they stay after upgrading. New accounts start with small vCPU quotas, and AWS sometimes takes a few hours to activate a new account.
-- The one-time setup is estimated at 1 to 1½ hours if you have nothing yet (an estimate, not a measurement). After that, every run takes a few taps. A live demo with sample numbers walks through it at [burstdeck.dev](https://burstdeck.dev), and example jobs are at [burstdeck.dev/recipes](https://burstdeck.dev/recipes/).
+- The one-time setup is estimated at 1 to 1½ hours if you have nothing yet (an estimate, not a measurement). After that, every run takes a few taps. A live demo with sample prices, in which your browser does the computing, walks through it at [burstdeck.dev](https://burstdeck.dev), and example jobs are at [burstdeck.dev/recipes](https://burstdeck.dev/recipes/).
 
 ## How it works
 

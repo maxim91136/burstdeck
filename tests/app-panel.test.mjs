@@ -91,6 +91,8 @@ test("a first job from the examples: saved, priced, a file added, approved, runn
   aws.report(run.id, "done", { exitCode: 0 }); aws.s3.set(`bd-results/runs/${run.id}/results.tar.gz`, "x");
   aws.selfShutdown(run.instanceId); await deck.reconcile(); aws.advance(); await deck.reconcile(); await later();
   assert.ok(!$(".m-run .run"));
+  const slip = $(".receipt .slip").textContent;
+  for (const word of [T.rcGone, T.rcNote, "c7a", "Stockholm", T.rcTime]) assert.ok(slip.includes(word), `the receipt names ${word}`);
   await act('[data-act="result"][data-file="results"]');
   assert.match(page.opened[0][0], /results\.tar\.gz\?.*X-Amz-Signature=/);
 });

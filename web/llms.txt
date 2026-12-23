@@ -22,7 +22,7 @@ Applied on 2026-12-09, together with Beweislage, to the AWS Open Source Credits 
 
 ## Links
 
-- [Live demo](https://burstdeck.dev/): the panel with sample numbers
+- [Live demo](https://burstdeck.dev/): the panel with sample prices; approved jobs estimate π in the visitor's browser, no server starts
 - [Example jobs](https://burstdeck.dev/recipes/): estimate π, count primes, NumPy speed test; each with command, folder and how to run it
 - [Beispieljobs](https://burstdeck.dev/de/recipes/): the same example jobs in German
 - [Source and README](https://github.com/maxim91136/burstdeck): how it works, safety, limits
