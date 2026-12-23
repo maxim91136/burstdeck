@@ -32,7 +32,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
   const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: lang === "de" ? ["Daten, die AWS verlassen", "Speicher für die Ergebnisse nach dem Lauf", "Steuern"] : ["data transfer out of AWS", "storage of the results after the run", "taxes"] });
   return {
     now: now.toISOString(),
-    configured: !location.hash.includes("setup"),
+    configured: !/^#[a-z-]*setup/.test(location.hash) /* not the "setup=" of a job link */,
     region: "eu-central-1",
     regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
     // The whole account this month: at least what the runs and other servers below add up to (about $22.76).
@@ -71,8 +71,8 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
         commit, state: "starting", region: "us-east-2", launchedAt: iso(now, -2), deadlineAt: iso(now, 178), maxCents: 312, spentCentsUpTo: 4,
         instanceId: "i-0sample000000002", quote: quote(64, 3_120_000, 15_100),
       },
-      { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), launchedAt: iso(now, -1498), endedAt: iso(now, -1320), spentCentsUpTo: 500 },
-      { ...S, id: "smpl0005eeee", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), launchedAt: iso(now, -2998), endedAt: iso(now, -2890), spentCentsUpTo: 187 },
+      { ...S, id: "smpl0004dddd", recipeName: n.data, type: "c7a.8xlarge", market: "on-demand", hours: 4, commit, state: "done", requestedAt: iso(now, -1500), launchedAt: iso(now, -1498), endedAt: iso(now, -1320), maxCents: 674, spentCentsUpTo: 500, region: "us-east-2", diskGiB: 100 },
+      { ...S, id: "smpl0005eeee", recipeName: n.render, type: "c7g.16xlarge", market: "spot", hours: 3, commit, state: "interrupted", requestedAt: iso(now, -3000), launchedAt: iso(now, -2998), endedAt: iso(now, -2890), maxCents: 312, spentCentsUpTo: 187, region: "us-east-2", diskGiB: 64 },
       { ...S, id: "smpl0006ffff", recipeName: n.search, type: "c7a.metal-48xl", market: "spot", hours: 12, commit, state: "launch_failed", region: "eu-north-1", errorCode: "VcpuLimitExceeded", requestedAt: iso(now, -4400), endedAt: iso(now, -4399), error: lang === "de" ? "Dein vCPU-Kontingent bei AWS ist für diesen Server zu klein." : "Your AWS vCPU quota is too small for this server." },
     ],
     board: {

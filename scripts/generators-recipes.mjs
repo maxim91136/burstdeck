@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { esc } from "./generators-news.mjs";
+import { JOB_LINK, jobQuery } from "../web/logic.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SITE = "https://burstdeck.dev";
@@ -42,6 +43,7 @@ ${body}
 `;
 }
 
+const jobLink = (data, r, lang) => JOB_LINK.replace(SITE, "") + jobQuery({ repo: data.repo, name: tr(r, lang, "chip"), run: r.command, setup: r.setup, workdir: r.folder, progressFile: "progress.txt", cores: r.cores, hours: r.hours });
 const repoLink = (data, r) => `${data.repo}/tree/main/${r.folder}`;
 const INSTALL = (lang) => `https://github.com/maxim91136/burstdeck/blob/main/${lang === "de" ? "INSTALL.de.md" : "INSTALL.md"}`;
 
@@ -49,7 +51,7 @@ const UI = {
   en: {
     prefix: "", base: "/recipes/", other: "/de/recipes/", ogLocale: "en_US", backText: "Example jobs",
     what: "What you get", every: "Every example uses all cores of the server it runs on.",
-    run: "Run it in Burstdeck", settings: "The settings", repo: "Repository", command: "Command", install: "Install first", size: "Suggested size",
+    run: "Run it in Burstdeck", open: "Open this job in my panel", settings: "The settings", repo: "Repository", command: "Command", install: "Install first", size: "Suggested size",
     cost: "What it costs", source: "Source of this example", demo: "Try the demo", own: "Install your own Burstdeck",
     steps: (r) => [
       `In your panel open <b>Your jobs → New job</b> and tap <b>${esc(r.chip)}</b>. It fills in the repository, the folder <code>${esc(r.folder)}</code> and the command.`,
@@ -68,7 +70,7 @@ const UI = {
   de: {
     prefix: "/de", base: "/de/recipes/", other: "/recipes/", ogLocale: "de_DE", backText: "Beispieljobs",
     what: "Was du bekommst", every: "Jedes Beispiel nutzt alle Kerne des Servers, auf dem es läuft.",
-    run: "In Burstdeck ausführen", settings: "Die Einstellungen", repo: "Repository", command: "Befehl", install: "Vorher installieren", size: "Empfohlene Größe",
+    run: "In Burstdeck ausführen", open: "Diesen Job in meinem Pult öffnen", settings: "Die Einstellungen", repo: "Repository", command: "Befehl", install: "Vorher installieren", size: "Empfohlene Größe",
     cost: "Was es kostet", source: "Quelle dieses Beispiels", demo: "Demo ausprobieren", own: "Eigenes Burstdeck installieren",
     steps: (r) => [
       `Im Pult unter <b>Deine Jobs → Neuer Job</b> auf <b>${esc(r.de.chip)}</b> tippen. Das trägt Repository, den Ordner <code>${esc(r.folder)}</code> und den Befehl ein.`,
@@ -98,6 +100,7 @@ function recipePage(data, r, lang) {
       <ol>
 ${steps}
       </ol>
+      <p><a class="key light doc-key" href="${esc(jobLink(data, r, lang))}">${u.open}</a></p>
       <h2>${u.settings}</h2>
       <table class="doc-table">
         <tr><th scope="row">${u.repo}</th><td><a href="${esc(data.repo)}">${u.examples}</a>, ${u.folder} <code>${esc(r.folder)}</code></td></tr>

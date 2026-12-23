@@ -4,7 +4,7 @@ Burst compute from your phone: start a job on your own AWS account with one tap,
 
 **Who it is for:** tinkerers, researchers and small teams who have their own scripts but no DevOps help, and want a hard cost cap.
 
-**Status:** 1.0, tested end to end on real AWS (stack update, setup check, runs with input files). Try the live demo with sample numbers at [burstdeck.dev](https://burstdeck.dev).
+**Status:** 1.0, tested end to end on real AWS (stack update, setup check, runs with input files). Try the live demo with sample prices at [burstdeck.dev](https://burstdeck.dev).
 
 **Install your own:** [INSTALL.md](INSTALL.md) · [Anleitung auf Deutsch](INSTALL.de.md). You run your own copy on your own Cloudflare and AWS accounts; nobody else can see it or use it. Cloudflare asks for a payment method when you first open Zero Trust, even for the free plan; nothing is charged.
 
@@ -17,7 +17,7 @@ Burstdeck is not a service you sign up for; you run your own copy, so you need t
 - **GitHub** is free.
 - **Cloudflare** is free, but asks for a payment method when you first open Zero Trust. Nothing is charged on the free plan.
 - **AWS** bills you directly. Choose the Paid plan: the Free plan blocks Spot and the identity provider Burstdeck uses. New customers get credits, and they stay after upgrading. New accounts start with small vCPU quotas, and AWS sometimes takes a few hours to activate a new account.
-- The one-time setup is estimated at 1 to 1½ hours if you have nothing yet (an estimate, not a measurement). After that, every run takes a few taps. A live demo with sample numbers walks through it at [burstdeck.dev](https://burstdeck.dev), and example jobs are at [burstdeck.dev/recipes](https://burstdeck.dev/recipes/).
+- The one-time setup is estimated at 1 to 1½ hours if you have nothing yet (an estimate, not a measurement). After that, every run takes a few taps. A live demo with sample prices, in which your browser does the computing, walks through it at [burstdeck.dev](https://burstdeck.dev), and example jobs are at [burstdeck.dev/recipes](https://burstdeck.dev/recipes/).
 
 ## How it works
 
@@ -35,6 +35,14 @@ Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default b
 - **Narrow roles.** The start role can only start catalog server types with official Ubuntu behind a closed firewall, in the regions you allowed, and only after your approval. The servers can only store results in your bucket and read code and input files whose exact name they know; your script itself gets no AWS rights at all.
 - **Monthly budget with an emergency stop.** At 100 %, AWS itself blocks new starts.
 - **Your panel is yours.** It sits behind Cloudflare Access; only your login gets in.
+
+## Pass a job on
+
+A job fits into a link. Whoever opens it gets the form in their own panel filled in: code, command, install step, size, time limit. The link starts nothing; checking, price and approval stay with them. The job stays marked as coming from a link, and its ticket shows the full command next to the maximum price. In your panel: **Edit → Pass this job on**, then copy the link or this button for a README:
+
+[![Run with Burstdeck](web/badge.svg)](https://burstdeck.dev/recipes/pi/)
+
+By hand it looks like this: `https://burstdeck.dev/#job?repo=https://github.com/you/your-project&run=python3+main.py&cores=8&hours=1`. Possible parts: `repo`, `name`, `run`, `setup`, `dir`, `progress`, `cores`, `type`, `hours`.
 
 ## Private code
 

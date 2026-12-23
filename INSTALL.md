@@ -93,6 +93,12 @@ What happens to the token: it stays only in the memory of this browser tab, not 
 
 Limits: GitHub only, at most 100 MB, no submodules, no Git LFS, no `.git` folder on the server (the version is in `BURSTDECK_COMMIT`). If you set up Burstdeck before this feature, update the stack in CloudFormation with the current template; the setup check shows this under *Private code*.
 
+## Pass a job on
+
+Open a job with **Edit → Pass this job on** and copy the link, or the button for a README. Whoever opens it gets the form in their own panel filled in; nothing starts by itself. The link holds the address of the code, the command, the install step, the size and the time limit, so do not put passwords into a command. Jobs from private repositories cannot be passed on this way.
+
+The other way round: read the command and the install step before you run a job from someone else's link. It would run on a server in your account.
+
 ## Good to know before you start
 
 - **Code from Git, at a fixed version.** Public from any Git host, private from GitHub (see above). Input files up to 100 MB each (see above). No secrets for your scripts yet.

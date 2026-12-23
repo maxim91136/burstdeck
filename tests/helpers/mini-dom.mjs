@@ -198,7 +198,7 @@ export function browser({ html, url, lang = "en", wide = false, calm = true, sav
   crypto.subtle.digest = counted(crypto.subtle.constructor.prototype.digest.bind(crypto.subtle));
   const win = {
     document: doc, listeners: {}, addEventListener: Node.prototype.addEventListener, scrollY: 0, scrollTo() {}, innerWidth: wide ? 1440 : 390, innerHeight: 844,
-    location: { href: u.href, hostname: u.hostname, origin: u.origin, pathname: u.pathname, hash: u.hash, reload() { this.reloaded = true; } },
+    location: { href: u.href, hostname: u.hostname, origin: u.origin, pathname: u.pathname, search: u.search, hash: u.hash, reload() { this.reloaded = true; } },
     navigator: { languages: [lang], language: lang, userAgent: "test", vibrate: () => true, clipboard: { writeText: async (t) => { win.copied = t; } } },
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
     matchMedia: (q) => { if (!queries.has(q)) queries.set(q, media(q)); return queries.get(q); },

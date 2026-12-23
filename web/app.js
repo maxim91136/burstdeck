@@ -7,6 +7,9 @@ import { GUIDE, REGION_NAMES } from "./guide.js";
 import { TYPES, LIMITS, FAMILY_INFO } from "./catalog.generated.js";
 import * as L from "./logic.js";
 import { deMessage } from "./errors-de.js";
+import { PiRun, rightDigits } from "./pi.js";
+import { PiView } from "./pi-view.js";
+import { sevenSeg } from "./seven-seg.js";
 import { INPUT_LIMITS, checkInputs, diskNeededGiB, inputStale, isPacked } from "./inputs.generated.js";
 import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
@@ -36,6 +39,7 @@ document.documentElement.classList.add("js"); // lets the style sheet show only 
 let T = texts(lang);
 const liveLost = new Set(); // runs whose last live request failed: the panel says so instead of looking frozen
 const liveText = new Map(); // run id -> the last lines the job printed (plain text; kept across redraws)
+const computing = new Map(); // demo runs this browser is computing right now: run id -> { view, pi, … }
 const open = new Map(); // which modules and runs are unfolded (kept across refreshes)
 const isOpen = (key) => (open.get(key) ? "open" : "");
 
@@ -48,7 +52,8 @@ const dayTime = (iso) => (iso ? new Date(iso).toLocaleString(lang, { month: "sho
 const ago = (iso) => { const m = mins(iso, state.now); return m < 1 ? T.justNow : m < 60 ? T.minAgo(m) : T.hAgo(Math.floor(m / 60), m % 60); };
 const hm = (m) => T.hm(Math.floor(m / 60), m % 60);
 const place = (code) => (REGION_NAMES[lang] || REGION_NAMES.en)[code] || code;
-const machine = (r) => `${r.type}, ${r.quote?.cores ?? "?"} ${r.quote?.cores === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
+const coresOf = (r) => r.quote?.cores ?? TYPES.find((t) => t.type === r.type)?.vcpu ?? "?";
+const machine = (r) => `${r.type}, ${coresOf(r)} ${coresOf(r) === 1 ? T.core : T.cores}, ${r.market === "spot" ? T.spot : T.onDemand}${r.diskGiB ? `, ${r.diskGiB} ${T.disk}` : ""}`;
 
 // ---------- why a start failed, in the page's language ----------
 const QUOTA_CODES = ["VcpuLimitExceeded", "MaxSpotInstanceCountExceeded"];
@@ -91,32 +96,6 @@ async function api(path, body) {
   const data = await r.json().catch(() => ({ error: T.panelAnswered(r.status) }));
   if (!r.ok) { const e = new Error(data.error ? say(data.error) : T.panelAnswered(r.status)); e.data = data; throw e; }
   return data;
-}
-
-// ---------- seven-segment digits ----------
-const SEGS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg", "-": "g", " ": "" };
-const SW = 3.6, G = 0.7;
-const H = (x1, x2, y) => `${x1},${y} ${x1 + SW / 2},${y - SW / 2} ${x2 - SW / 2},${y - SW / 2} ${x2},${y} ${x2 - SW / 2},${y + SW / 2} ${x1 + SW / 2},${y + SW / 2}`;
-const V = (x, y1, y2) => `${x},${y1} ${x + SW / 2},${y1 + SW / 2} ${x + SW / 2},${y2 - SW / 2} ${x},${y2} ${x - SW / 2},${y2 - SW / 2} ${x - SW / 2},${y1 + SW / 2}`;
-const SHAPE = {
-  a: H(2 + G, 18 - G, 2), g: H(2 + G, 18 - G, 18), d: H(2 + G, 18 - G, 34),
-  f: V(2, 2 + G, 18 - G), b: V(18, 2 + G, 18 - G), e: V(2, 18 + G, 34 - G), c: V(18, 18 + G, 34 - G),
-};
-/** "8.04" -> an SVG of lit and unlit segments. `cells` pads with dark digits on the left, like a real display. */
-function sevenSeg(text, { cells = 0, label = "" } = {}) {
-  const chars = [];
-  for (const ch of String(text)) {
-    if (ch === "." && chars.length) chars[chars.length - 1].dot = true;
-    else chars.push({ ch, dot: false });
-  }
-  while (chars.length < cells) chars.unshift({ ch: " ", dot: false });
-  const W = chars.length * 24;
-  const body = chars.map(({ ch, dot }, i) => {
-    const on = SEGS[ch] ?? "";
-    const segs = Object.entries(SHAPE).map(([k, p]) => `<polygon class="${on.includes(k) ? "on" : "off"}" points="${p}"/>`).join("");
-    return `<g transform="translate(${i * 24 + 2} 1) skewX(-6)">${segs}<circle class="${dot ? "on" : "off"}" cx="21.5" cy="34" r="2"/></g>`;
-  }).join("");
-  return `<svg class="seg" viewBox="0 0 ${W + 4} 38" role="img" aria-label="${esc(label || text)}">${body}</svg>`;
 }
 
 // ---------- the drawn lab (fallback when the film cannot play) ----------
@@ -190,6 +169,7 @@ function render() {
   // On a phone they simply stack in this order.
   paint([
     strip(s),
+    showcase && linked ? linkedCard() : "",
     // On the showcase one path for people with nothing yet; the panel's own "New here?" is for people who have their panel.
     showcase ? tourCard() : start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
@@ -319,6 +299,7 @@ function ticket(r) {
         <p class="arm-label" aria-live="polite">${stale ? T.priceTooOld : r.syncing ? T.priceConfirming : needsToken ? T.tokenFirst : uploading ? T.inputsWait : T.liftToApprove}</p>
       </div>
     </div>
+    ${r.recipe?.fromLink ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedTicket}</p>${linkedFacts({ ...r.recipe, repo: r.repo, type: r.type, hours: r.hours })}</div>` : ""}
     ${r.recipe?.private ? `<div class="ticket-token">${needsToken ? `<p>${T.privateTicket}</p>` : ""}${tokenBox(r.id)}</div>` : ""}
     ${inputsBox(r)}
     ${regionPick(r)}
@@ -328,6 +309,7 @@ function ticket(r) {
     <details class="ticket-more" data-key="more:${r.id}" ${isOpen(`more:${r.id}`)}><summary>${T.whatRuns}</summary>
       <dl>
         <dt>${T.code}</dt><dd>${esc(r.repo || "")} @ ${esc(r.commit.slice(0, 12))}</dd>
+        ${[[T.linkedSetup, r.recipe?.setup], [T.runLabel, r.recipe?.run]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd><code>${esc(v)}</code></dd>`).join("")}
         <dt>${T.perCoreHour}</dt><dd>${microUsd(q.perCoreHourMicro)}</dd>
         <dt>${T.yourQuota}</dt><dd>${r.capacity?.quota ?? T.unknown} ${T.cores}</dd>
         <dt>${T.notIncluded}</dt><dd>${esc(T.excludes.join(", "))}</dd>
@@ -545,11 +527,11 @@ function running(r) {
       ${r.progress ? `<span class="run-progress">${T.progress}: ${esc(L.utcToLocal(lang, r.progress, r.reportedAt || state.now))}${r.reportedAt ? `, ${T.reported} ${time(r.reportedAt)}` : ""}</span>` : ""}
     </summary>
     <div class="run-detail">
-      <p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>
-      ${!r.progress && r.state === "starting" ? `<p>${T.waitingReport}</p>` : ""}
-      ${["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
+      ${computing.has(r.id) ? "" : `<p>${esc(machine(r))}${r.region ? `, ${esc(place(r.region))}` : ""}${r.instanceId ? `, ${T.serverWord} ${esc(r.instanceId)}` : ""}.</p>`}
+      ${!r.progress && r.state === "starting" && !computing.has(r.id) ? `<p>${T.waitingReport}</p>` : ""}
+      ${computing.has(r.id) ? `${computing.get(r.id).instead ? `<p>${T.piInstead}</p>` : ""}<div class="pi-stage" id="pi-${r.id}"></div>` : ["starting", "running"].includes(r.state) ? `<pre class="live" id="live-${r.id}" tabindex="0" aria-label="${T.liveLabel}">${esc(liveText.get(r.id) || T.liveWaiting)}</pre>
       <p class="live-lost" id="live-lost-${r.id}" role="status" ${liveLost.has(r.id) ? "" : "hidden"}>${T.liveLost}</p>` : ""}
-      <p>${T.costNote}</p>
+      ${computing.has(r.id) ? "" : `<p>${T.costNote}</p>`}
       ${["starting", "running"].includes(r.state) ? `<p>${sureBtn("stop", r.id, T.stop, T.stopSure)}</p>` : ""}
     </div>
   </details>`;
@@ -557,7 +539,7 @@ function running(r) {
 
 function recipes(s) {
   const list = s.recipes.length ? `<ul class="rows well">${s.recipes.map((r) => `
-    <li><p class="name">${esc(r.name)}${sampleTag(r)}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
+    <li><p class="name">${esc(r.name)}${sampleTag(r)}${r.fromLink ? ` <span class="sample-tag">${T.fromLink}</span>` : ""}</p><p class="meta">${esc(serverWords(r.type))}, ${T.upTo(r.hours)}</p>
       <button class="key light" data-act="request" data-id="${esc(r.id)}">${T.getPrice}</button>
       ${s.runs.some((x) => x.recipeId === r.id && (x.state === "requested" || LIVE.includes(x.state))) ? "" : `<span class="dl"><button class="key quiet" data-act="edit-job" data-id="${esc(r.id)}" aria-label="${esc(T.editTitle(r.name))}">${T.editJob}</button>${sureBtn("delete-job", r.id, T.deleteJob, T.deleteJobSure)}</span>`}</li>`).join("")}</ul>` : `<p class="quiet-empty well">${T.noRecipes}</p>`;
   // On a wide screen the form opens across the full width below both columns, so neither column grows alone.
@@ -573,6 +555,9 @@ const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 const newDraft = () => ({ cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" });
 let draft = newDraft(); // Spot is the default: usually far cheaper
+// A job someone passed on as a link. It only fills in; checking, saving, price and approval stay with the person.
+let linked = L.jobFromUrl(location, TYPES, LIMITS);
+if (linked && !showcase) { draft = { ...newDraft(), ...linked }; open.set("recipes", true); open.set("form", true); history.replaceState?.(null, "", location.pathname + (preview ? "#preview" : "")); }
 // GitHub token for private repositories: only in this variable, so only in this tab's memory. Never in storage,
 // never in the page's HTML. Reloading or closing the tab forgets it; the panel uses it once per approval.
 let githubToken = "";
@@ -607,6 +592,33 @@ function chips(name, values, current, label) {
     `<button type="button" class="chip" role="radio" aria-checked="${String(v) === String(current)}" data-act="draft" data-field="${name}" data-value="${esc(v)}">${esc(text)}</button>`).join("")}</span>`;
 }
 
+/** What a link would run, in full: a long command must not hide its end in a one-line field. */
+function linkedFacts(d, cost = "") {
+  const t = TYPES.find((x) => x.type === d.type) || pickType(d.cores, d.mem);
+  const rows = [[T.linkedCode, d.repo], [T.workdirLabel, d.workdir === "." ? "" : d.workdir], [T.linkedSetup, d.setup], [T.runLabel, d.run], [T.sizeLabel, `${serverWords(t.type)}, ${T.upTo(d.hours)}`], [T.linkedCost, cost]].filter(([, v]) => v);
+  return `<dl class="linked-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v === d.repo ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer"><code>${esc(v)}</code></a>` : v === cost ? `<b class="linked-cost">${esc(v)}</b>` : `<code>${esc(v)}</code>`}</dd>`).join("")}</dl>`;
+}
+
+/** What it may cost if it runs to its limit, as far as known before the ticket with the exact price. Sample prices do not count. */
+function linkedCost(d) {
+  const type = d.type || pickType(d.cores, d.mem).type;
+  const usd = preview ? 0 : Number(state.board?.ranked?.find((o) => o.type === type)?.usdPerHour) || 0;
+  return usd ? T.linkedCostAbout(money(Math.ceil(usd * d.hours * 100)), d.hours) : T.linkedCostLater;
+}
+
+/** On burstdeck.dev: the passed-on job, and the way into the visitor's own panel. */
+function linkedCard() {
+  let mine = "";
+  try { mine = localStorage.getItem("burstdeck-panel") || ""; } catch { /* storage may be blocked */ }
+  return module("linked", {
+    title: T.linkedTitle, count: "", lamp: "amber", cls: "m-linked", defaultOpen: true,
+    body: `<h3 class="linked-name">${esc(linked.name || linked.repo.replace(/^https:\/\//, ""))}</h3>${linkedFacts(linked, linkedCost(linked))}<p class="linked-warn">${T.linkedWarn}</p>
+      <label class="rf-field" for="own-panel"><span class="rf-label">${T.ownPanel}</span></label>
+      <p class="rf-row"><input id="own-panel" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://burstdeck.name.workers.dev" value="${esc(mine)}"> <button type="button" class="key light" data-act="open-linked">${T.openInPanel}</button></p>
+      <p class="rf-hint">${T.ownPanelHint} <a href="${L.installUrl(lang)}" target="_blank" rel="noopener">${T.installOwn}</a></p>`,
+  });
+}
+
 function recipeForm() {
   const d = draft;
   const t = pickType(d.cores, d.mem);
@@ -616,7 +628,8 @@ function recipeForm() {
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${esc(title)}</summary>
     <form id="recipe-form" novalidate>
-      ${d.id ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
+      ${d.linked ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedWarn}</p>${linkedFacts(d, linkedCost(d))}</div>` : ""}
+      ${d.id || d.linked ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
         <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
         <span class="rf-hint">${T.templatesHint}</span></div>`}
       <label class="rf-field"><span class="rf-label">${T.repoLabel}</span>
@@ -649,6 +662,8 @@ function recipeForm() {
           <label class="rf-field"><span class="rf-label">${T.diskLabel}</span><input id="rf-disk" type="number" min="${LIMITS.minDiskGiB}" max="${LIMITS.maxDiskGiB}" value="${d.diskGiB || 16}"></label>
         </details>
         <button type="button" class="key light rf-save" data-act="save-recipe">${d.id ? T.editSave : T.saveRecipe}</button>${d.id ? ` <button type="button" class="key" data-act="edit-cancel">${T.editCancel}</button>` : ""}
+        ${d.id && !d.private ? `<details class="rf-more rf-share" data-key="rf-share" ${isOpen("rf-share")}><summary>${T.shareTitle}</summary><p class="rf-hint">${T.shareText}</p>
+          <p class="rf-row"><button type="button" class="key" data-act="copy" data-text="${esc(L.JOB_LINK + L.jobQuery(d))}">${T.shareLink}</button> <button type="button" class="key" data-act="copy" data-text="${esc(L.jobBadge(L.jobQuery(d)))}">${T.shareBadge}</button></p></details>` : ""}
       </div></div></fieldset>
     </form>
   </details>`;
@@ -675,7 +690,7 @@ function readDraft() {
   });
 }
 
-const recipeFromDraft = () => L.recipeFromDraft(draft, TYPES);
+const recipeFromDraft = () => L.recipeFromDraft(draft, TYPES, state.recipes.map((r) => r.id));
 
 /** Families as headings, every exact model inside: name, size, price per hour and per core, where. */
 function board(s) {
@@ -738,11 +753,37 @@ const sureBtn = (act, id, label, ask) => {
   return `<button class="key quiet${on ? " sure" : ""}" data-act="${act}" data-id="${esc(id)}" ${on ? 'aria-live="polite"' : ""}>${on ? ask : label}</button>`;
 };
 
+/** A finished run on one slip: what was promised before, what came of it. Real numbers of the run, nothing estimated twice. */
+function receipt(r) {
+  const key = `receipt:${r.id}`;
+  const seconds = Math.max(0, Math.round((Date.parse(r.endedAt) - Date.parse(r.launchedAt)) / 1000));
+  const b = r.browser; // the demo: computed right here
+  const lines = [
+    [T.rcJob, r.recipeName],
+    b ? [T.rcWhere, T.rcBrowser(b.cores)] : [T.rcServer, machine(r)],
+    !b && r.region && [T.rcPlace, place(r.region)],
+    !b && r.commit && [T.rcCode, r.commit.slice(0, 7)],
+    [T.rcStart, dayTime(r.launchedAt)], [T.rcEnd, dayTime(r.endedAt)], [T.rcTime, T.dur(b ? Math.round(b.seconds) : seconds)],
+    b && [T.rcPoints, bigNumber(b.points)], b && [T.rcResult, `π ≈ ${new Intl.NumberFormat(lang, { minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(b.pi_estimate)}`],
+    !b && [T.rcEndState, stateLabel(r.state)],
+    r.maxCents !== undefined && [T.rcMax, money(r.maxCents)],
+    r.spentCentsUpTo !== undefined && [b ? T.rcCostSample : T.rcCost, T.upToCost(money(r.spentCentsUpTo)), "sum"],
+    r.maxCents !== undefined && r.spentCentsUpTo !== undefined && r.maxCents > r.spentCentsUpTo && [T.rcLeft, T.rcAtLeast(money(r.maxCents - r.spentCentsUpTo))],
+  ].filter(Boolean);
+  const end = b ? T.rcNoServer : T.rcGone, note = b ? T.rcNoteDemo : T.rcNote;
+  const text = [`Burstdeck, ${T.receiptTitle}`, ...lines.map(([k, v]) => `${k}: ${v}`), end, note].join("\n");
+  return `<details class="receipt" data-key="${key}" ${isOpen(key)}><summary>${T.receipt}</summary>
+    <div class="slip"><p class="slip-title">${T.receiptTitle}${b ? "" : sampleTag(r)}</p>
+      <dl>${lines.map(([k, v, c]) => `<div${c ? ` class="${c}"` : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+      <p class="slip-end">${esc(end)}</p><p class="slip-note">${esc(note)}</p>
+      <button class="key" data-act="copy" data-text="${esc(text)}">${T.receiptCopy}</button></div></details>`;
+}
+
 function history(runs) {
   if (!runs.length) return `<p class="quiet-empty well">${T.noPast}</p>`;
   const row = (r) => `<li><p class="name">${esc(r.recipeName)}${sampleTag(r)}</p><p class="meta">${esc(stateLabel(r.state))}, ${dayTime(r.endedAt || r.requestedAt)}${r.error && !QUOTA_CODES.includes(r.errorCode) ? `. ${failText(r)}` : ""}${!r.error && r.detail && r.state !== "done" ? `. ${esc(sentenceCase(say(r.detail)))}` : ""}</p>${QUOTA_CODES.includes(r.errorCode) ? `<p class="meta fail-why">${failText(r, { long: true })}</p>` : ""}
       <span class="right">${r.spentCentsUpTo !== undefined ? T.upToCost(money(r.spentCentsUpTo)) : money(0)}</span>
-      <span class="dl">${r.launchedAt ? `<button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button>` : ""}${sureBtn("remove-run", r.id, T.removeRun, r.launchedAt ? T.removeRunSureResults : T.removeRunSure)}</span></li>`;
+      <span class="dl">${r.launchedAt ? `<button class="key" data-act="result" data-id="${r.id}" data-file="results">${T.resultBtn}</button><button class="key" data-act="result" data-id="${r.id}" data-file="log">${T.logBtn}</button>` : ""}${sureBtn("remove-run", r.id, T.removeRun, r.launchedAt ? T.removeRunSureResults : T.removeRunSure)}</span>${r.launchedAt && r.endedAt ? receipt(r) : ""}</li>`;
   // At a glance the newest three runs that really ran (with results); rejections and the rest wait behind one tap.
   const { first, rest } = L.pastAtAGlance(runs);
   const unstarted = runs.filter((r) => !r.launchedAt).length; // rejected, expired, failed to start: nothing to keep
@@ -856,6 +897,7 @@ function wire() {
     if (d.dataset.key === "form" && wide.matches) { readDraft(); render(); } // the wide form lives outside the columns
   });
   fillColumns();
+  for (const [id, c] of computing) { c.view.label(); document.getElementById(`pi-${id}`)?.replaceChildren(c.view.el); }
   for (const btn of main.querySelectorAll(".redbutton")) {
     const housing = btn.closest(".housing");
     const label = housing.parentElement.querySelector(".arm-label");
@@ -938,19 +980,82 @@ async function approve(id) {
   const run = state.runs.find((r) => r.id === id);
   try {
     const r = await api(`runs/${id}/approve`, { terms: run.terms, ...(run.recipe?.private ? { githubToken } : {}) });
-    if (r.state === "launch_failed") { await refresh(); toast(new DOMParser().parseFromString(failText(r), "text/html").body.textContent, "fault"); } else toast(preview ? T.demoApproved : T.approved);
+    if (r.state === "launch_failed") { await refresh(); toast(new DOMParser().parseFromString(failText(r), "text/html").body.textContent, "fault"); } else toast(preview ? (compute(run) ? T.demoComputes : T.demoApproved) : T.approved);
   } catch (e) {
     if (e.data?.needsToken) githubToken = "";
     toast(e.data?.needsToken ? T.tokenNeeded : e.message, "fault");
   }
   for (const h of main.querySelectorAll(".housing[data-armed]")) delete h.dataset.armed;
   await refresh();
+  if (computing.has(id)) document.getElementById(`pi-${id}`)?.closest(".run").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+}
+
+// ---------- the demo computes for real: the visitor's browser instead of a server ----------
+const COMPUTE_S = 12, BOOT_MS = 2500, MAX_WORKERS = 8;
+const bigNumber = (n) => new Intl.NumberFormat(lang, { notation: "compact", compactDisplay: "short", maximumSignificantDigits: 3 }).format(n);
+
+/** Shows the approved run at once, "boots" for a moment, then lets every core of this device estimate π. */
+function compute(run) {
+  if (typeof Worker === "undefined") return false;
+  const recipe = state.recipes.find((r) => r.id === run.recipeId);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const view = new PiView({ words: () => T, seg: sevenSeg, big: bigNumber, theme: () => [css("--pi-in"), css("--pi-out")] });
+  const c = { view, instead: !(run.recipeId === "estimate-pi" || recipe?.workdir === "pi"), pi: null, timer: 0 };
+  computing.set(run.id, c);
+  open.set("run", true); open.set(`run:${run.id}`, true);
+  c.timer = setTimeout(() => {
+    demo.report(run.id, { state: "running" });
+    c.pi = new PiRun({
+      cores: Math.min(MAX_WORKERS, Math.max(1, navigator.hardwareConcurrency || 2)), seconds: COMPUTE_S,
+      makeWorker: () => new Worker("pi-worker.js", { type: "module" }),
+      onChange: (pi, dots) => view.report(pi, dots),
+      onDone: () => computed(run.id, c),
+      onError: () => { computing.delete(run.id); demo.handle(`runs/${run.id}/stop`); toast(T.demoFailed, "fault"); refresh(); },
+    });
+    view.start(c.pi);
+    refresh();
+  }, BOOT_MS);
+  return true;
+}
+
+/** The end: the run moves to the past runs with its receipt open, the result is a real file. */
+async function computed(id, c, stopped = false) {
+  computing.delete(id);
+  demo.report(id, { state: stopped ? "stopped" : "done", browser: c.pi.result() });
+  open.set("past", true); open.set(`receipt:${id}`, true);
+  await refresh();
+  toast(T.demoDone(rightDigits(c.pi.pi)));
+  main.querySelector(`[data-key="receipt:${CSS.escape(id)}"]`)?.closest("li").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
+}
+
+/** Stops the demo's computation. With points on the table there is a result, like in the panel. */
+function stopComputing(id) {
+  const c = computing.get(id);
+  if (!c) return false;
+  clearTimeout(c.timer);
+  if (!c.pi?.points) { c.pi?.close(); computing.delete(id); return false; }
+  c.pi.close(); computed(id, c, true);
+  return true;
+}
+
+function saveFile(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 // ---------- other actions ----------
 main.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (b.dataset.act === "open-linked") {
+    const panel = L.panelOrigin($("#own-panel").value);
+    if (!panel) { toast(T.ownPanelWrong, "fault"); $("#own-panel").focus(); return; }
+    try { localStorage.setItem("burstdeck-panel", panel); } catch { /* storage may be blocked */ }
+    location.href = `${panel}/?job=${encodeURIComponent(L.jobQuery(linked))}`;
+    return;
+  }
   if (b.dataset.act === "arm") { e.preventDefault(); arm(b); return; }
   if (b.dataset.act === "private") { readDraft(); render(); $("#rf-private")?.focus({ preventScroll: true }); return; }
   if (b.dataset.act === "use-token") {
@@ -1056,7 +1161,7 @@ main.addEventListener("click", async (e) => {
         b.disabled = false;
         return;
       }
-      case "stop": await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
+      case "stop": if (stopComputing(id)) return; await api(`runs/${id}/stop`, {}); toast(T.stopping); break;
       case "board": await api("board", {}); break;
       case "spend": await api("spend", {}); break;
       case "copy": await navigator.clipboard.writeText(b.dataset.text); toast(T.copied); b.disabled = false; return;
@@ -1104,6 +1209,12 @@ main.addEventListener("click", async (e) => {
         break;
       }
       case "result": {
+        const mine = state.runs.find((r) => r.id === id)?.browser;
+        if (mine) {
+          if (b.dataset.file === "log") saveFile("job.log", `${JSON.stringify(mine)}\n`); else saveFile("pi.json", `${JSON.stringify(mine, null, 2)}\n`);
+          b.disabled = false;
+          return;
+        }
         const r = await api(`runs/${id}/result`, { file: b.dataset.file });
         if (r.url) window.open(r.url, "_blank", "noopener"); else toast(T.notInPreview);
         b.disabled = false;
@@ -1139,7 +1250,7 @@ function connection(ok) {
 async function refresh() {
   // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
-  if (document.activeElement?.closest?.("#recipe-form, .budget-form") || document.activeElement?.classList?.contains("token-in")) return;
+  if (document.activeElement?.closest?.("#recipe-form, .budget-form, .m-linked") || document.activeElement?.classList?.contains("token-in")) return;
   readDraft();
   let next;
   try { next = await api("state"); } catch (e) {
@@ -1156,6 +1267,7 @@ async function refresh() {
       t?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
       showTicket = null;
     }
+    if (linked && !linked.seen) { linked.seen = true; main.querySelector(".m-linked, .linked-note")?.scrollIntoView({ block: "center" }); }
     freshen();
   } catch (e) {
     main.innerHTML = `<p class="quiet-empty well">${esc(e.message)}</p>`;
@@ -1283,6 +1395,8 @@ window.addEventListener("dragover", (e) => {
   document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b !== box && b.classList.remove("is-drop"));
   box?.classList.add("is-drop");
 });
+// The same page with another job link: only the part after # changes, so the page does not load again.
+window.addEventListener("hashchange", () => { const next = L.jobFromUrl(location, TYPES, LIMITS); if (showcase && next) { linked = next; open.set("linked", true); refresh(); } });
 window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b.classList.remove("is-drop")); });
 window.addEventListener("drop", (e) => {
   if (!hasFiles(e)) return;

@@ -22,7 +22,8 @@ const viaRouter = (path, init) => {
   return handle(request, { PANEL_URL: PANEL }, { deck: { invoke: (m, ...a) => invoke(deck, m, a) }, access: async () => null });
 };
 const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
-const page = browser({ html, url: `${PANEL}/`, lang: "en-US", calm: false, fetch: viaRouter });
+// Opened through a job link: it waits filled in until the panel is connected.
+const page = browser({ html, url: `${PANEL}/?job=${encodeURIComponent("repo=https://github.com/maxim91136/burstdeck-examples&name=From a link&run=python3 run.py&dir=pi&cores=2")}`, lang: "en-US", calm: false, fetch: viaRouter });
 globalThis.XMLHttpRequest = class {
   constructor() { this.upload = {}; this.headers = {}; }
   open(method, url) { this.method = method; this.url = url; }
@@ -63,6 +64,29 @@ test("an empty panel leads through the connection: address to copy, a wrong line
   assert.ok(!$(".m-setup"));
 });
 
+test("the job from the link is filled in, shown in full, and only counts once it is checked and saved", async () => {
+  assert.ok($(".linked-note").textContent.includes(T.linkedWarn));
+  assert.equal($("#rf-run").value, "python3 run.py");
+  assert.equal(Object.keys(await deck.storage.get("recipes") || {}).length, 0, "nothing is stored by opening a link");
+  await act('[data-act="inspect"]');
+  assert.equal($("#rf-name").value, "From a link");
+  await act('[data-act="save-recipe"]');
+  assert.equal(toast(), T.recipeSaved);
+  assert.ok(!$(".linked-note"));
+  assert.ok($(".m-recipes .rows").textContent.includes(T.fromLink), "it stays marked in the list");
+  await act('.rows [data-act="request"]');
+  assert.ok($(".ticket .linked-note").textContent.includes(T.linkedTicket));
+  assert.ok($(".ticket .linked-note").textContent.includes("python3 run.py"), "the ticket shows the command next to the price");
+  assert.ok($(".ticket .digits"));
+  await act('.ticket [data-act="reject"]');
+  await act('[data-act="remove-run"]'); await act('[data-act="remove-run"]');
+  await act('[data-act="edit-job"]');
+  await act('.rf-share [data-act="copy"]');
+  assert.match(page.win.copied, /^https:\/\/burstdeck\.dev\/#job\?repo=/);
+  await act('[data-act="edit-cancel"]');
+  await act('[data-act="delete-job"]'); await act('[data-act="delete-job"]');
+});
+
 test("a first job from the examples: saved, priced, a file added, approved, running, live output, result", async () => {
   await act('[data-act="start-form"]');
   await act('[data-act="template"][data-key="pi"]');
@@ -91,6 +115,8 @@ test("a first job from the examples: saved, priced, a file added, approved, runn
   aws.report(run.id, "done", { exitCode: 0 }); aws.s3.set(`bd-results/runs/${run.id}/results.tar.gz`, "x");
   aws.selfShutdown(run.instanceId); await deck.reconcile(); aws.advance(); await deck.reconcile(); await later();
   assert.ok(!$(".m-run .run"));
+  const slip = $(".receipt .slip").textContent;
+  for (const word of [T.rcGone, T.rcNote, "c7a", "Stockholm", T.rcTime]) assert.ok(slip.includes(word), `the receipt names ${word}`);
   await act('[data-act="result"][data-file="results"]');
   assert.match(page.opened[0][0], /results\.tar\.gz\?.*X-Amz-Signature=/);
 });
@@ -129,6 +155,20 @@ test("prices, month cost and budget are read only on a tap", async () => {
   $('details[data-key="budget"]').open = true;
   await act('[data-act="budget-read"]');
   assert.match($(".m-budget").textContent, /20/);
+});
+
+test("a job from a link names what it may cost before anything is asked for: the dearest server, 72 hours", async () => {
+  const recipes = await deck.storage.get("recipes");
+  const ranked = (await deck.storage.get("cache")).board.ranked;
+  const dear = ranked.reduce((a, b) => (Number(b.usdPerHour) > Number(a.usdPerHour) ? b : a));
+  const top = { ...Object.values(recipes)[0], id: "link-big-4f1c2a", name: "Big", type: dear.type, hours: 72, fromLink: true };
+  await deck.storage.put("recipes", { ...recipes, [top.id]: top });
+  await later();
+  await act(`[data-act="edit-job"][data-id="${top.id}"]`);
+  assert.ok($(".linked-cost").textContent.includes(new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(Math.ceil(Number(dear.usdPerHour) * 7200) / 100)));
+  await act('[data-act="edit-cancel"]');
+  await deck.storage.put("recipes", recipes);
+  await later();
 });
 
 test("without a connection the last state stays, with its age; back online the note goes", async () => {
