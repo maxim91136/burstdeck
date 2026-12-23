@@ -32,7 +32,7 @@ export function SAMPLE(now, lang = "en", picked = null, market = "spot") {
   const quote = (cores, maxMicro, perCore) => ({ cores, maxMicro, perCoreHourMicro: perCore, asOf: iso(now, -1), excludes: lang === "de" ? ["Daten, die AWS verlassen", "Speicher für die Ergebnisse nach dem Lauf", "Steuern"] : ["data transfer out of AWS", "storage of the results after the run", "taxes"] });
   return {
     now: now.toISOString(),
-    configured: !location.hash.includes("setup"),
+    configured: !/^#[a-z-]*setup/.test(location.hash) /* not the "setup=" of a job link */,
     region: "eu-central-1",
     regions: ["eu-central-1", "eu-west-1", "eu-north-1", "us-east-1", "us-east-2", "us-west-2"],
     // The whole account this month: at least what the runs and other servers below add up to (about $22.76).

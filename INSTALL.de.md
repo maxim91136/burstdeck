@@ -93,6 +93,12 @@ Was mit dem Token passiert: Es bleibt nur im Speicher dieses Browser-Tabs, nicht
 
 Grenzen: nur GitHub, höchstens 100 MB, keine Submodule, kein Git LFS, kein `.git`-Ordner auf dem Server (die Version steht in `BURSTDECK_COMMIT`). Hast du Burstdeck vor dieser Funktion eingerichtet, aktualisier den Stack in CloudFormation mit der aktuellen Vorlage; die Einrichtungsprüfung zeigt das unter *Privater Code*.
 
+## Einen Job weitergeben
+
+Öffne bei einem Job **Bearbeiten → Job weitergeben** und kopiere den Link oder den Knopf für ein README. Wer ihn öffnet, bekommt das Formular im eigenen Pult ausgefüllt; von allein startet nichts. Im Link stehen die Adresse des Codes, Befehl, Installation, Größe und Zeitgrenze, deshalb gehören keine Passwörter in einen Befehl. Jobs aus privaten Repositories lassen sich so nicht weitergeben.
+
+Umgekehrt gilt: Lies Befehl und Installation, bevor du einen Job aus einem fremden Link laufen lässt. Er liefe auf einem Server in deinem Konto.
+
 ## Gut zu wissen, bevor du anfängst
 
 - **Code aus Git, in einer festen Version.** Öffentlich von jedem Git-Host, privat von GitHub (siehe oben). Eingabedateien bis 100 MB je Datei (siehe oben). Noch keine Geheimnisse für deine Skripte.

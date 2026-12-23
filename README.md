@@ -36,6 +36,14 @@ Up to 192 cores and 768 GB of RAM per run, up to 72 hours. Spot is the default b
 - **Monthly budget with an emergency stop.** At 100 %, AWS itself blocks new starts.
 - **Your panel is yours.** It sits behind Cloudflare Access; only your login gets in.
 
+## Pass a job on
+
+A job fits into a link. Whoever opens it gets the form in their own panel filled in: code, command, install step, size, time limit. The link starts nothing; checking, price and approval stay with them. In your panel: **Edit → Pass this job on**, then copy the link or this button for a README:
+
+[![Run with Burstdeck](web/badge.svg)](https://burstdeck.dev/recipes/pi/)
+
+By hand it looks like this: `https://burstdeck.dev/#job?repo=https://github.com/you/your-project&run=python3+main.py&cores=8&hours=1`. Possible parts: `repo`, `name`, `run`, `setup`, `dir`, `progress`, `cores`, `type`, `hours`.
+
 ## Private code
 
 Tick *Private repository on GitHub* and paste a fine-grained token with read access to that one repository. The token stays only in the memory of your browser tab and is never stored. When you approve, the panel uses it once to fetch exactly the approved commit and puts the archive into your results bucket under a name nobody can guess; the server checks its checksum and never sees a token. Archives are deleted after one day. Details and limits: [INSTALL.md → Private code](INSTALL.md#private-code).

@@ -22,7 +22,8 @@ const viaRouter = (path, init) => {
   return handle(request, { PANEL_URL: PANEL }, { deck: { invoke: (m, ...a) => invoke(deck, m, a) }, access: async () => null });
 };
 const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
-const page = browser({ html, url: `${PANEL}/`, lang: "en-US", calm: false, fetch: viaRouter });
+// Opened through a job link: it waits filled in until the panel is connected.
+const page = browser({ html, url: `${PANEL}/?job=${encodeURIComponent("repo=https://github.com/maxim91136/burstdeck-examples&name=From a link&run=python3 run.py&dir=pi&cores=2")}`, lang: "en-US", calm: false, fetch: viaRouter });
 globalThis.XMLHttpRequest = class {
   constructor() { this.upload = {}; this.headers = {}; }
   open(method, url) { this.method = method; this.url = url; }
@@ -61,6 +62,22 @@ test("an empty panel leads through the connection: address to copy, a wrong line
   await act('[data-act="connect"]');
   assert.equal(toast(), T.connected);
   assert.ok(!$(".m-setup"));
+});
+
+test("the job from the link is filled in, shown in full, and only counts once it is checked and saved", async () => {
+  assert.ok($(".linked-note").textContent.includes(T.linkedWarn));
+  assert.equal($("#rf-run").value, "python3 run.py");
+  assert.equal(Object.keys(await deck.storage.get("recipes") || {}).length, 0, "nothing is stored by opening a link");
+  await act('[data-act="inspect"]');
+  assert.equal($("#rf-name").value, "From a link");
+  await act('[data-act="save-recipe"]');
+  assert.equal(toast(), T.recipeSaved);
+  assert.ok(!$(".linked-note"));
+  await act('[data-act="edit-job"]');
+  await act('.rf-share [data-act="copy"]');
+  assert.match(page.win.copied, /^https:\/\/burstdeck\.dev\/#job\?repo=/);
+  await act('[data-act="edit-cancel"]');
+  await act('[data-act="delete-job"]'); await act('[data-act="delete-job"]');
 });
 
 test("a first job from the examples: saved, priced, a file added, approved, running, live output, result", async () => {

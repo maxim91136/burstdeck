@@ -71,6 +71,55 @@ export function draftFromRecipe(r, types) {
   };
 }
 
+// ---------- a job in a link ----------
+export const JOB_LINK = "https://burstdeck.dev/#job?";
+const JOB_TEXT = { repo: 300, name: 80, run: 1000, setup: 1000, dir: 200, progress: 200 };
+// Characters that make a text look different from what it is: control, invisible and direction marks.
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const okRepo = (v) => { try { const u = new URL(v); return u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash && u.pathname.length > 1; } catch { return false; } };
+
+/** Everything a job link says, as query text. Private code stays out: a stranger could not open it anyway. */
+export function jobQuery(d) {
+  const q = new URLSearchParams();
+  const put = (k, v, unless) => { if (v !== undefined && v !== "" && v !== unless) q.set(k, v); };
+  put("repo", d.repo); put("name", d.name); put("run", d.run); put("setup", d.setup); put("dir", d.workdir, "."); put("progress", d.progressFile);
+  put("cores", d.cores); put("type", d.type); put("hours", d.hours);
+  return q.toString();
+}
+
+/**
+ * The job in this address, as a draft for the form, or null. Public page: burstdeck.dev/#job?repo=… (never sent to a
+ * server); own panel: /?job=… (a login in between would lose the part after #). Anyone can write such a link, so it
+ * only fills in the form: a text that is too long, hidden characters or an address that is not plain https drop it all.
+ */
+export function jobFromUrl(loc, types, limits) {
+  const hash = loc.hash || "";
+  const raw = hash.startsWith("#job?") ? hash.slice(5) : new URLSearchParams(loc.search || "").get("job");
+  if (!raw || raw.length > 6000) return null;
+  const q = new URLSearchParams(raw), v = {};
+  for (const [k, max] of Object.entries(JOB_TEXT)) {
+    v[k] = (q.get(k) || "").trim();
+    if (v[k].length > max || HIDDEN.test(v[k])) return null;
+  }
+  if (!okRepo(v.repo)) return null;
+  const whole = (k, min, max, or) => { const n = Number(q.get(k)); return q.get(k) && Number.isInteger(n) && n >= min && n <= max ? n : or; };
+  const type = types.find((t) => t.type === q.get("type"));
+  return {
+    repo: v.repo, name: v.name, run: v.run, setup: v.setup, workdir: v.dir || ".", progressFile: v.progress,
+    cores: type?.vcpu || whole("cores", 1, Math.max(...types.map((t) => t.vcpu)), 8), type: type?.type || "", mem: "normal",
+    hours: whole("hours", 1, limits.maxHours, 1), spot: true, outputs: "all", linked: true,
+  };
+}
+
+/** The address of someone's own panel as typed: https and nothing but the host. Null when it is not one. */
+export function panelOrigin(text) {
+  const v = String(text || "").trim();
+  try { const u = new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`); return u.protocol === "https:" && u.hostname.includes(".") && !u.username && !/^(www\.)?burstdeck\.dev$/.test(u.hostname) ? u.origin : null; } catch { return null; }
+}
+
+/** The button for a README, as Markdown. */
+export const jobBadge = (query) => `[![Run with Burstdeck](https://burstdeck.dev/badge.svg)](${JOB_LINK}${query})`;
+
 export const SPEND_MAX_AGE_MS = 6 * 3600_000;
 export const BOARD_MAX_AGE_MS = 3600_000;
 export const QUOTE_MAX_AGE_MS = 10 * 60_000;

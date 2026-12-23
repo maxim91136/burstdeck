@@ -9,6 +9,7 @@ import * as L from "./logic.js";
 import { deMessage } from "./errors-de.js";
 import { PiRun, rightDigits } from "./pi.js";
 import { PiView } from "./pi-view.js";
+import { sevenSeg } from "./seven-seg.js";
 import { INPUT_LIMITS, checkInputs, diskNeededGiB, inputStale, isPacked } from "./inputs.generated.js";
 import { SKINS, FAMILIES, esc, mins } from "./logic.js";
 
@@ -97,32 +98,6 @@ async function api(path, body) {
   return data;
 }
 
-// ---------- seven-segment digits ----------
-const SEGS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg", "-": "g", " ": "" };
-const SW = 3.6, G = 0.7;
-const H = (x1, x2, y) => `${x1},${y} ${x1 + SW / 2},${y - SW / 2} ${x2 - SW / 2},${y - SW / 2} ${x2},${y} ${x2 - SW / 2},${y + SW / 2} ${x1 + SW / 2},${y + SW / 2}`;
-const V = (x, y1, y2) => `${x},${y1} ${x + SW / 2},${y1 + SW / 2} ${x + SW / 2},${y2 - SW / 2} ${x},${y2} ${x - SW / 2},${y2 - SW / 2} ${x - SW / 2},${y1 + SW / 2}`;
-const SHAPE = {
-  a: H(2 + G, 18 - G, 2), g: H(2 + G, 18 - G, 18), d: H(2 + G, 18 - G, 34),
-  f: V(2, 2 + G, 18 - G), b: V(18, 2 + G, 18 - G), e: V(2, 18 + G, 34 - G), c: V(18, 18 + G, 34 - G),
-};
-/** "8.04" -> an SVG of lit and unlit segments. `cells` pads with dark digits on the left, like a real display. */
-function sevenSeg(text, { cells = 0, label = "" } = {}) {
-  const chars = [];
-  for (const ch of String(text)) {
-    if (ch === "." && chars.length) chars[chars.length - 1].dot = true;
-    else chars.push({ ch, dot: false });
-  }
-  while (chars.length < cells) chars.unshift({ ch: " ", dot: false });
-  const W = chars.length * 24;
-  const body = chars.map(({ ch, dot }, i) => {
-    const on = SEGS[ch] ?? "";
-    const segs = Object.entries(SHAPE).map(([k, p]) => `<polygon class="${on.includes(k) ? "on" : "off"}" points="${p}"/>`).join("");
-    return `<g transform="translate(${i * 24 + 2} 1) skewX(-6)">${segs}<circle class="${dot ? "on" : "off"}" cx="21.5" cy="34" r="2"/></g>`;
-  }).join("");
-  return `<svg class="seg" viewBox="0 0 ${W + 4} 38" role="img" aria-label="${esc(label || text)}">${body}</svg>`;
-}
-
 // ---------- the drawn lab (fallback when the film cannot play) ----------
 function labScene(busy, W) {
   const racks = [];
@@ -194,6 +169,7 @@ function render() {
   // On a phone they simply stack in this order.
   paint([
     strip(s),
+    showcase && linked ? linkedCard() : "",
     // On the showcase one path for people with nothing yet; the panel's own "New here?" is for people who have their panel.
     showcase ? tourCard() : start(true),
     // Prices are what people come for: full width, right at the top; folded, with the cheapest price on the bar.
@@ -577,6 +553,9 @@ const FAMILIES_ALL = Object.keys(FAMILY_INFO);
 const HOUR_CHOICES = [1, 2, 4, 8, 12, 24, 48, 72].filter((h) => h <= LIMITS.maxHours);
 const newDraft = () => ({ cores: 8, mem: "normal", spot: true, hours: 1, outputs: "all" });
 let draft = newDraft(); // Spot is the default: usually far cheaper
+// A job someone passed on as a link. It only fills in; checking, saving, price and approval stay with the person.
+let linked = L.jobFromUrl(location, TYPES, LIMITS);
+if (linked && !showcase) { draft = { ...newDraft(), ...linked }; open.set("recipes", true); open.set("form", true); history.replaceState?.(null, "", location.pathname + (preview ? "#preview" : "")); }
 // GitHub token for private repositories: only in this variable, so only in this tab's memory. Never in storage,
 // never in the page's HTML. Reloading or closing the tab forgets it; the panel uses it once per approval.
 let githubToken = "";
@@ -611,6 +590,26 @@ function chips(name, values, current, label) {
     `<button type="button" class="chip" role="radio" aria-checked="${String(v) === String(current)}" data-act="draft" data-field="${name}" data-value="${esc(v)}">${esc(text)}</button>`).join("")}</span>`;
 }
 
+/** What a link would run, in full: a long command must not hide its end in a one-line field. */
+function linkedFacts(d) {
+  const t = TYPES.find((x) => x.type === d.type) || pickType(d.cores, d.mem);
+  const rows = [[T.linkedCode, d.repo], [T.workdirLabel, d.workdir === "." ? "" : d.workdir], [T.linkedSetup, d.setup], [T.runLabel, d.run], [T.sizeLabel, `${serverWords(t.type)}, ${T.upTo(d.hours)}`]].filter(([, v]) => v);
+  return `<dl class="linked-facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v === d.repo ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer"><code>${esc(v)}</code></a>` : `<code>${esc(v)}</code>`}</dd>`).join("")}</dl>`;
+}
+
+/** On burstdeck.dev: the passed-on job, and the way into the visitor's own panel. */
+function linkedCard() {
+  let mine = "";
+  try { mine = localStorage.getItem("burstdeck-panel") || ""; } catch { /* storage may be blocked */ }
+  return module("linked", {
+    title: T.linkedTitle, count: "", lamp: "amber", cls: "m-linked", defaultOpen: true,
+    body: `<h3 class="linked-name">${esc(linked.name || linked.repo.replace(/^https:\/\//, ""))}</h3>${linkedFacts(linked)}<p class="linked-warn">${T.linkedWarn}</p>
+      <label class="rf-field" for="own-panel"><span class="rf-label">${T.ownPanel}</span></label>
+      <p class="rf-row"><input id="own-panel" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://burstdeck.name.workers.dev" value="${esc(mine)}"> <button type="button" class="key light" data-act="open-linked">${T.openInPanel}</button></p>
+      <p class="rf-hint">${T.ownPanelHint} <a href="${L.installUrl(lang)}" target="_blank" rel="noopener">${T.installOwn}</a></p>`,
+  });
+}
+
 function recipeForm() {
   const d = draft;
   const t = pickType(d.cores, d.mem);
@@ -620,7 +619,8 @@ function recipeForm() {
   return `<details class="recipe-form well" data-key="${key}" ${open.get(key) ? "open" : ""}>
     <summary><span class="rf-plus" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></svg></span>${esc(title)}</summary>
     <form id="recipe-form" novalidate>
-      ${d.id ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
+      ${d.linked ? `<div class="linked-note"><p><b>${T.linkedTitle}.</b> ${T.linkedWarn}</p>${linkedFacts(d)}</div>` : ""}
+      ${d.id || d.linked ? "" : `<div class="rf-field"><span class="rf-label">${T.templatesLabel}</span>
         <span class="chips">${TEMPLATES.map((x) => `<button type="button" class="chip" data-act="template" data-key="${x.key}" aria-pressed="${d.template === x.key}">${esc(T.templates[x.key])}</button>`).join("")}</span>
         <span class="rf-hint">${T.templatesHint}</span></div>`}
       <label class="rf-field"><span class="rf-label">${T.repoLabel}</span>
@@ -653,6 +653,8 @@ function recipeForm() {
           <label class="rf-field"><span class="rf-label">${T.diskLabel}</span><input id="rf-disk" type="number" min="${LIMITS.minDiskGiB}" max="${LIMITS.maxDiskGiB}" value="${d.diskGiB || 16}"></label>
         </details>
         <button type="button" class="key light rf-save" data-act="save-recipe">${d.id ? T.editSave : T.saveRecipe}</button>${d.id ? ` <button type="button" class="key" data-act="edit-cancel">${T.editCancel}</button>` : ""}
+        ${d.id && !d.private ? `<details class="rf-more rf-share" data-key="rf-share" ${isOpen("rf-share")}><summary>${T.shareTitle}</summary><p class="rf-hint">${T.shareText}</p>
+          <p class="rf-row"><button type="button" class="key" data-act="copy" data-text="${esc(L.JOB_LINK + L.jobQuery(d))}">${T.shareLink}</button> <button type="button" class="key" data-act="copy" data-text="${esc(L.jobBadge(L.jobQuery(d)))}">${T.shareBadge}</button></p></details>` : ""}
       </div></div></fieldset>
     </form>
   </details>`;
@@ -1038,6 +1040,13 @@ function saveFile(name, text) {
 main.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (b.dataset.act === "open-linked") {
+    const panel = L.panelOrigin($("#own-panel").value);
+    if (!panel) { toast(T.ownPanelWrong, "fault"); $("#own-panel").focus(); return; }
+    try { localStorage.setItem("burstdeck-panel", panel); } catch { /* storage may be blocked */ }
+    location.href = `${panel}/?job=${encodeURIComponent(L.jobQuery(linked))}`;
+    return;
+  }
   if (b.dataset.act === "arm") { e.preventDefault(); arm(b); return; }
   if (b.dataset.act === "private") { readDraft(); render(); $("#rf-private")?.focus({ preventScroll: true }); return; }
   if (b.dataset.act === "use-token") {
@@ -1232,7 +1241,7 @@ function connection(ok) {
 async function refresh() {
   // Do not redraw under a finger that is lifting the cover or holding the button, or while typing a recipe.
   if (main.querySelector(".housing[data-armed]")) return;
-  if (document.activeElement?.closest?.("#recipe-form, .budget-form") || document.activeElement?.classList?.contains("token-in")) return;
+  if (document.activeElement?.closest?.("#recipe-form, .budget-form, .m-linked") || document.activeElement?.classList?.contains("token-in")) return;
   readDraft();
   let next;
   try { next = await api("state"); } catch (e) {
@@ -1249,6 +1258,7 @@ async function refresh() {
       t?.scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "center" });
       showTicket = null;
     }
+    if (linked && !linked.seen) { linked.seen = true; main.querySelector(".m-linked, .linked-note")?.scrollIntoView({ block: "center" }); }
     freshen();
   } catch (e) {
     main.innerHTML = `<p class="quiet-empty well">${esc(e.message)}</p>`;
@@ -1376,6 +1386,8 @@ window.addEventListener("dragover", (e) => {
   document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b !== box && b.classList.remove("is-drop"));
   box?.classList.add("is-drop");
 });
+// The same page with another job link: only the part after # changes, so the page does not load again.
+window.addEventListener("hashchange", () => { const next = L.jobFromUrl(location, TYPES, LIMITS); if (showcase && next) { linked = next; open.set("linked", true); refresh(); } });
 window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.querySelectorAll(".ticket-inputs.is-drop").forEach((b) => b.classList.remove("is-drop")); });
 window.addEventListener("drop", (e) => {
   if (!hasFiles(e)) return;

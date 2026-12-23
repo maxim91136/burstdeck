@@ -11,6 +11,10 @@ Who it is for: tinkerers, researchers and small teams who have their own scripts
 - A server starts only after you approve, in your own AWS account. The panel shows the last lines the job prints, live. It saves results to your bucket and deletes itself when the job ends or the time limit is reached.
 - Up to 192 cores and 768 GB of RAM per run, up to 72 hours. AWS only, no GPUs, no servers that run all the time.
 
+## Pass a job on
+
+A job fits into a link: `https://burstdeck.dev/#job?repo=<https address>&run=<command>`, optional `name`, `setup`, `dir`, `progress`, `cores`, `type`, `hours`. It fills in the form in the visitor's own panel and starts nothing.
+
 ## Safety
 
 - No stored AWS access keys: the panel is its own OpenID Connect issuer and AWS trusts a short-lived signed token.
