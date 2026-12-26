@@ -94,6 +94,9 @@ test("stale data: month cost after 6 h, prices after 1 h, a waiting price after 
   assert.deepEqual(L.staleWork(state, now, new Set(work.map((w) => w.key))), []);
   assert.deepEqual(L.staleWork({ spend: { at: at(359) }, board: { at: at(59) }, runs: [] }, now), []);
   assert.deepEqual(L.staleWork({ spend: null, board: undefined }, now), []);
+  assert.deepEqual(L.staleWork({ budget: { at: at(11) } }, now).map((w) => w.path), ["budget"]);
+  assert.deepEqual(L.staleWork({ budget: { at: at(9) } }, now), []);
+  assert.deepEqual(L.staleWork({ budget: { here: "stack" } }, now), [], "never read: only a tap");
   // A new price for the same request is a new key: it is watched again.
   assert.deepEqual(L.staleWork({ runs: [{ id: "a", state: "requested", quotedAt: at(11) }] }, now, new Set(["requote:a:old"])).map((w) => w.path), ["runs/a/requote"]);
 });
