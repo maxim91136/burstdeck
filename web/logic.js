@@ -132,17 +132,18 @@ export const jobBadge = (query) => `[![Run with Burstdeck](https://burstdeck.dev
 export const SPEND_MAX_AGE_MS = 6 * 3600_000;
 export const BOARD_MAX_AGE_MS = 3600_000;
 export const QUOTE_MAX_AGE_MS = 10 * 60_000;
+export const BUDGET_MAX_AGE_MS = 10 * 60_000;
 
 /**
- * What the page should fetch fresh by itself: month cost older than 6 h, the price board older than 1 h,
- * and every waiting request whose price is older than 10 minutes. Each key only once per page (done).
+ * What the page should fetch fresh by itself: the price board older than 1 h, a budget once read and older than
+ * 10 minutes (it may have been changed in AWS meanwhile; reading it is free), and every waiting request whose price is older than 10 minutes. Each key only once per page (done).
  * Returns [{ key, path }] in that order.
  */
 export function staleWork(state, nowMs, done = new Set()) {
   const age = (iso) => nowMs - Date.parse(iso);
   const out = [];
-  // Only the free price board renews itself. The month cost costs 0.01 $ per request at AWS: only a tap asks.
-  for (const [key, v, max] of [["board", state.board, BOARD_MAX_AGE_MS]]) {
+  // Only what is free renews itself. The month cost costs 0.01 $ per request at AWS: only a tap asks.
+  for (const [key, v, max] of [["board", state.board, BOARD_MAX_AGE_MS], ["budget", state.budget, BUDGET_MAX_AGE_MS]]) {
     if (v?.at && age(v.at) > max && !done.has(key)) out.push({ key, path: key });
   }
   for (const r of state.runs || []) {

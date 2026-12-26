@@ -7,6 +7,7 @@ To update your own panel, sync your copy with this repository on GitHub. The AWS
 No stack update needed. The server script comes from the panel, so it is new with the next run.
 
 **More reliable**
+- The budget card no longer keeps showing an old amount after you changed it in AWS: it reads it again when older than 10 minutes, and has a button for it.
 - A job without a progress file starts. Before, it could be saved and priced, but every start ended with "invalid recipe" (nothing ran, nothing was charged).
 - Results are saved even while the job is still writing them. Before, one file that grew or disappeared at that moment could keep the whole package from being saved.
 - Result files may have any name: spaces, line breaks, a leading dash.

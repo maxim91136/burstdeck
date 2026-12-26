@@ -426,16 +426,18 @@ function budgetCard(b) {
   const status = b.exists === undefined ? `<p class="note">${T.budgetUnknown} <button class="key light" data-act="budget-read">${T.budgetRead}</button></p>`
     : b.exists ? `<p class="budget-now"><span class="lamp" data-on="${b.stop ? "green" : "red"}"></span>${esc(T.budgetNow(money(Number(b.limitUsd) * 100), b.stop))}</p>`
       : `<p class="budget-now"><span class="lamp" data-on="red"></span>${esc(T.budgetMissing)}</p>`;
+  // Changed in AWS since? The age of what is shown, and one tap to ask AWS again.
+  const again = b.exists === undefined || !b.at ? "" : `<p class="note">${esc(T.readAt(time(b.at)))} <button class="key light" data-act="budget-read">${T.budgetReread}</button></p>`;
   if (!b.panelManages) {
     const where = b.exists === false && b.here === "unsupported-region" ? `<p class="note">${esc(T.budgetUseTemplate)}</p>` : "";
-    return `<div class="well budget-card">${status}${where}<p class="note">${esc(T.budgetOff)}</p>${hints}</div>`;
+    return `<div class="well budget-card">${status}${again}${where}<p class="note">${esc(T.budgetOff)}</p>${hints}</div>`;
   }
   const raise = budgetRaise && budgetRaise.toUsd
     ? `<div class="budget-raise" role="alert"><p>${esc(T.budgetRaiseAsk(money(Number(budgetRaise.fromUsd) * 100), money(budgetRaise.toUsd * 100)))}</p>
         <button class="key hold" data-act="budget-hold" aria-describedby="budget-hold-how"><span class="hold-fill" aria-hidden="true"></span><span>${esc(T.budgetRaiseHold(money(budgetRaise.toUsd * 100)))}</span></button>
         <span class="rf-hint" id="budget-hold-how">${esc(T.budgetHoldHow)}</span> <button class="key budget-cancel" data-act="budget-cancel">${T.cancel}</button></div>` : "";
   const usd = b.exists ? b.limitUsd : b.suggestUsd || "";
-  return `<div class="well budget-card">${status}
+  return `<div class="well budget-card">${status}${again}
     <p class="budget-warn"><span class="lamp" data-on="amber"></span>${esc(T.budgetPanelOn)}</p>
     <form class="budget-form" data-act-form="budget" novalidate>
       <label class="rf-field"><span class="rf-label">${T.budgetAmount}</span><input id="bd-usd" type="number" inputmode="decimal" min="1" max="100000" step="1" value="${esc(String(usd))}"></label>

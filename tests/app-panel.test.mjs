@@ -155,6 +155,11 @@ test("prices, month cost and budget are read only on a tap", async () => {
   $('details[data-key="budget"]').open = true;
   await act('[data-act="budget-read"]');
   assert.match($(".m-budget").textContent, /20/);
+  aws.budget = { ...aws.budget, limit: 230 }; // changed in AWS meanwhile
+  await act('.m-budget [data-act="budget-read"]');
+  assert.match($(".m-budget").textContent, /230/);
+  aws.budget = { ...aws.budget, limit: 20 };
+  await act('.m-budget [data-act="budget-read"]');
 });
 
 test("a job from a link names what it may cost before anything is asked for: the dearest server, 72 hours", async () => {
